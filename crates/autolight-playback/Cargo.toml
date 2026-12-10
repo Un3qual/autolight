@@ -1,0 +1,23 @@
+[package]
+name = "autolight-playback"
+version.workspace = true
+edition = "2024"
+license.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+test-support = []
+
+[dependencies]
+autolight-audio = { path = "../autolight-audio" }
+hound.workspace = true
+rodio = { version = "=0.22.2", default-features = false, features = ["playback"] }
+rtrb = "=0.4.0"
+serde.workspace = true
+
+[dev-dependencies]
+autolight-audio = { path = "../autolight-audio", features = ["test-support"] }
+tempfile.workspace = true
+sha2.workspace = true

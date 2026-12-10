@@ -4,11 +4,18 @@
 # Rust build output
 target/
 
-# CXX-Qt/QML language-server local state
-.qmlls.ini
+# Local Python evidence/script caches
+__pycache__/
+
 
 # Test audio files
 audiofiles/
 
 # Local brainstorming companion files
 .superpowers/
+
+# Pinned model weights are fetched once and embedded in the GPUI binary.
+crates/autolight-models/assets/beat-this/*.onnx
+
+# Curated separators are external resources, never embedded in the executable.
+crates/autolight-models/assets/stem-models/

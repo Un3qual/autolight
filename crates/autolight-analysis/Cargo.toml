@@ -1,14 +1,20 @@
 [package]
 name = "autolight-analysis"
 version.workspace = true
-edition.workspace = true
+edition = "2024"
 license.workspace = true
-
 [lints]
 workspace = true
-
 [dependencies]
-autolight-core = { path = "../autolight-core" }
-serde.workspace = true
+autolight-audio = { path = "../autolight-audio", features = ["resampling"] }
+realfft.workspace = true
+sonara = { git = "https://github.com/kkollsga/sonara", rev = "15fb81d34e4e6ca856508e5520a84b1a4ab42b6e", default-features = false }
+ndarray = "=0.17.2"
+ebur128 = "=0.1.10"
+hound.workspace = true
+tempfile.workspace = true
 serde_json.workspace = true
-thiserror.workspace = true
+serde.workspace = true
+nalgebra = { version = "=0.33.3", default-features = false, features = ["std"] }
+[dev-dependencies]
+autolight-audio = { path = "../autolight-audio", features = ["test-support"] }

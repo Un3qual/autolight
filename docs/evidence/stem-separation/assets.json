@@ -1,0 +1,68 @@
+[
+  {
+    "path": "sources/starrytong-SCNet",
+    "url": "https://codeload.github.com/starrytong/SCNet/zip/5d95bf96b19c3eede63248d171efeca8e3abb948",
+    "sha256": "84838721c48d43440d77b55e9302567bf0d60c51d2cf9b6125c830c37df7ffef",
+    "kind": "source-zip"
+  },
+  {
+    "path": "sources/ZFTurbo-Music-Source-Separation-Training",
+    "url": "https://codeload.github.com/ZFTurbo/Music-Source-Separation-Training/zip/6fdad13686bb7e84d029ec66f9dbe76e65c93ebf",
+    "sha256": "fa62b1ff7602e1dcaef1234274ad0ca4eafbea4c7c02554b1b8b5c64544cee9d",
+    "kind": "source-zip"
+  },
+  {
+    "path": "sources/demixr-scnet-executorch/export_scnet_core.py",
+    "url": "https://raw.githubusercontent.com/demixr/scnet-executorch/89f043bb939eb8726e9875d05e480b2a007fabc0/export_scnet_core.py",
+    "sha256": "3f34ba444d87a195fbe03951543367aa34b3a0f51d631f4211e8c0f462811787",
+    "kind": "file"
+  },
+  {
+    "path": "models/scnet-small.ckpt",
+    "kind": "file",
+    "url": "https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v.1.0.6/scnet_checkpoint_musdb18.ckpt",
+    "bytes": 42434986,
+    "sha256": "1bc0d1abb20bfdf966dcd07637bafd03e4bc13653d09ef18bc9b3e342eafe2aa"
+  },
+  {
+    "path": "models/bs-roformer.ckpt",
+    "kind": "file",
+    "url": "https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.12/model_bs_roformer_ep_17_sdr_9.6568.ckpt",
+    "bytes": 527385512,
+    "sha256": "3e9daecd70aaed5b5a0d1f861cc4d77eaa45afb3fc6301b1cf32c1be0f5868fb"
+  },
+  {
+    "path": "models/bs-roformer.yaml",
+    "kind": "file",
+    "url": "https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.12/config_bs_roformer_384_8_2_485100.yaml",
+    "bytes": 4566,
+    "sha256": "d8afb980318d0c08b9c2e24a7adc00d4f3150320c127a7e4de861800d1321939"
+  },
+  {
+    "path": "models/htdemucs.th",
+    "kind": "file",
+    "url": "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/955717e8-8726e21a.th",
+    "bytes": 84141911,
+    "sha256": "8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4"
+  },
+  {
+    "path": "models/scnet-large.ckpt",
+    "kind": "file",
+    "url": "https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.9/SCNet-large_starrytong_fixed.ckpt",
+    "sha256": "65900dfa07d6b6e5d784c0f143920200a4bd281d6e78a806c549d0b912d5885e",
+    "bytes": 168852258
+  },
+  {
+    "path": "models/scnet-large.yaml",
+    "kind": "file",
+    "url": "https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.9/config_musdb18_scnet_large_starrytong.yaml",
+    "sha256": "3efa43af7c50d4a6e1105d2599d2d6a31c8012ee99eaad9a7e80e057945d44ee",
+    "bytes": 1955
+  },
+  {
+    "path": "corpus",
+    "kind": "corpus-zip",
+    "url": "https://github.com/sigsep/sigsep-mus-db/releases/download/v0.4.0/MUSDB18-7-STEMS.zip",
+    "sha256": "365f66acffc57282e474a4c24b32afec3678258c50b8d45646ac849b0a287df3"
+  }
+]

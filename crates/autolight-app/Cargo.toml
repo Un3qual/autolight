@@ -1,13 +1,24 @@
 [package]
 name = "autolight-app"
 version.workspace = true
-edition.workspace = true
+edition = "2024"
 license.workspace = true
 
 [lints]
 workspace = true
 
+[features]
+default = []
+profile = []
+test-support = []
+
 [dependencies]
-autolight-qt = { path = "../autolight-qt" }
-cxx-qt = { workspace = true }
-cxx-qt-lib = { workspace = true }
+autolight-audio = { path = "../autolight-audio" }
+autolight-analysis = { path = "../autolight-analysis" }
+autolight-models = { path = "../autolight-models" }
+futures.workspace = true
+serde = { workspace = true, features = ["rc"] }
+serde_json.workspace = true
+
+[dev-dependencies]
+autolight-audio = { path = "../autolight-audio", features = ["test-support"] }

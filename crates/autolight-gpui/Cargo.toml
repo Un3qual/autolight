@@ -1,0 +1,35 @@
+[package]
+name = "autolight-gpui"
+version.workspace = true
+edition = "2024"
+license.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["profile"]
+profile = ["gpui-kit/profiler", "autolight-app/profile"]
+
+[dependencies]
+autolight-app = { path = "../autolight-app" }
+autolight-analysis = { path = "../autolight-analysis" }
+autolight-models = { path = "../autolight-models" }
+autolight-audio = { path = "../autolight-audio" }
+autolight-playback = { path = "../autolight-playback" }
+gpui-kit.workspace = true
+futures.workspace = true
+rayon = "=1.12.0"
+image = { version = "=0.25.10", default-features = false }
+serde = { workspace = true, features = ["rc"] }
+serde_json.workspace = true
+
+[dev-dependencies]
+autolight-app = { path = "../autolight-app", features = ["test-support"] }
+autolight-playback = { path = "../autolight-playback", features = ["test-support"] }
+tempfile.workspace = true
+autolight-audio = { path = "../autolight-audio", features = ["test-support"] }
+gpui-kit = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "=0.2.186"

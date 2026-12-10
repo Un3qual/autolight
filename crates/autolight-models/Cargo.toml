@@ -1,0 +1,33 @@
+[package]
+name = "autolight-models"
+version.workspace = true
+edition = "2024"
+license.workspace = true
+
+[lints]
+workspace = true
+
+[build-dependencies]
+sha2.workspace = true
+hex.workspace = true
+
+[dependencies]
+autolight-analysis = { path = "../autolight-analysis" }
+autolight-audio = { path = "../autolight-audio", features = ["resampling"] }
+futures.workspace = true
+beat-this = { version = "=1.1.0", default-features = false }
+# Embedded model adapter uses a private four-thread RTEN pool.
+rten = { version = "=0.24.0", features = ["fft"] }
+rten-tensor = "=0.24.0"
+realfft.workspace = true
+anyhow = "1"
+sha2.workspace = true
+hex.workspace = true
+serde_json.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+autolight-audio = { path = "../autolight-audio", features = ["test-support"] }
+futures = { workspace = true, features = ["executor"] }
+tempfile.workspace = true
+hound.workspace = true
