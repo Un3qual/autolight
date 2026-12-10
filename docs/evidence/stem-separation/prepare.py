@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch pinned evaluation assets into a temporary directory."""
+"""Fetch pinned evaluation assets into a local cache."""
 
 import argparse
 import hashlib
@@ -9,8 +9,14 @@ import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
 
+from asset_workspace import DEFAULT_ROOT, checked_workspace
+
 
 def main(root, skip_corpus=False):
+    trees = ("downloads", "models", "sources")
+    if not skip_corpus:
+        trees += ("corpus",)
+    root = checked_workspace(root, *trees)
     assets = json.loads(Path(__file__).with_name("assets.json").read_text())
     for asset in assets:
         if skip_corpus and asset["kind"] == "corpus-zip":
@@ -52,7 +58,7 @@ def main(root, skip_corpus=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=Path("/tmp/autolight-stem-eval"))
+    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--skip-corpus", action="store_true")
     args = parser.parse_args()
     main(args.root, args.skip_corpus)

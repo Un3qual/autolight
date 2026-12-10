@@ -10,10 +10,12 @@ from pathlib import Path
 import coremltools as ct
 import torch
 
+from asset_workspace import DEFAULT_ROOT, checked_workspace
 from probe import load_model
 
 
 def main(root, name):
+    root = checked_workspace(root, "models", "sources")
     torch.set_num_threads(4)
     torch.set_num_interop_threads(1)
     torch.manual_seed(17)
@@ -46,7 +48,7 @@ def main(root, name):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=Path("/tmp/autolight-stem-eval"))
+    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--model", choices=["scnet", "scnet-large"], default="scnet")
     args = parser.parse_args()
     main(args.root, args.model)

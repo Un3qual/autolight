@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Prepare the four curated separators as external app resources.
 
-Use the reference evaluation's locked Python environment for exports:
-  /tmp/autolight-stem-eval/venv/bin/python scripts/setup-stem-models.py
+Use the reference evaluation's locked Python environment for exports.
 Existing validated exports are copied without requiring Python ML packages.
 """
 import argparse
@@ -17,16 +16,20 @@ REPO = Path(__file__).resolve().parents[1]
 EVIDENCE = REPO / "docs/evidence/stem-separation"
 DESTINATION = REPO / "crates/autolight-models/assets/stem-models"
 
+sys.path.insert(0, str(EVIDENCE))
+from asset_workspace import DEFAULT_ROOT, check_tree, checked_directory, checked_workspace
+
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=Path("/tmp/autolight-stem-eval"))
+    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--destination", type=Path, default=DESTINATION)
     parser.add_argument("--fetch", action="store_true", help="Fetch pinned source/checkpoint assets using the evaluation preparer")
     args = parser.parse_args()
+    args.root = checked_workspace(args.root, "models", "sources")
     if args.fetch:
         subprocess.run([sys.executable, str(EVIDENCE / "prepare.py"), "--root", str(args.root), "--skip-corpus"], check=True)
     assets = json.loads((EVIDENCE / "assets.json").read_text())
@@ -36,6 +39,8 @@ def main():
             if not source.is_file() or digest(source) != asset["sha256"]:
                 raise SystemExit(f"Missing/corrupt pinned checkpoint: {source}. Run with --fetch first.")
     manifest = json.loads((REPO / "crates/autolight-models/assets/stem-models.json").read_text())
+    args.destination = checked_directory(args.destination)
+    check_tree(args.destination)
     for model, files in manifest.items():
         if not (args.root / "models" / (model + ".mlpackage")).exists():
             if model.startswith("scnet"):

@@ -16,6 +16,8 @@ import soundfile as sf
 import torch
 import yaml
 
+from asset_workspace import DEFAULT_ROOT, checked_workspace
+
 STEMS = ["drums", "bass", "other", "vocals"]
 
 
@@ -111,7 +113,7 @@ def run(args):
     torch.set_num_threads(4)
     torch.set_num_interop_threads(1)
     torch.manual_seed(17)
-    root = args.root
+    root = checked_workspace(args.root, "models", "sources", "results")
     output = root / "results" / (args.model + "-" + args.device)
     output.mkdir(parents=True, exist_ok=True)
     initial_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
@@ -164,7 +166,7 @@ def run(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", choices=["scnet", "scnet-large", "htdemucs", "bs-roformer", "scnet-coreml", "scnet-onnx", "scnet-large-coreml", "scnet-large-onnx"])
-    parser.add_argument("--root", type=Path, default=Path("/tmp/autolight-stem-eval"))
+    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--device", choices=["cpu", "mps"], default="cpu")
     parser.add_argument("--repeats", type=int, default=4)
     parser.add_argument("--limit", type=int)

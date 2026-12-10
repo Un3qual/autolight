@@ -3,7 +3,7 @@ use crate::pcm::read_chunks;
 use autolight_audio::source::WaveformSource;
 use ebur128::{EbuR128, Mode};
 use realfft::{RealFftPlanner, RealToComplex, num_complex::Complex64};
-use std::sync::{Arc, atomic::AtomicBool};
+use std::sync::{Arc, OnceLock, atomic::AtomicBool};
 pub fn analyze(
     source: &WaveformSource,
     cancel: &AtomicBool,
@@ -79,7 +79,7 @@ impl Stream {
                 band_powers: Vec::new(),
                 momentary_lufs: Vec::new(),
                 positive_flux: Vec::new(),
-                rhythmic_floor: Default::default(),
+                rhythmic_floor: OnceLock::new(),
                 features: Vec::new(),
                 duration: 0.0,
                 step_seconds: bin_frames as f64 / f64::from(rate),

@@ -198,13 +198,6 @@ fn complete_song_chunks_preserve_reference_waveforms() {
                     .into_samples::<f32>()
                     .map(Result::unwrap)
                     .collect::<Vec<_>>();
-            let native = root.join("stream-native").join(model.file());
-            std::fs::create_dir_all(&native).unwrap();
-            std::fs::copy(
-                stem.source.audio_path(),
-                native.join(format!("{}.wav", stem.id)),
-            )
-            .unwrap();
             let expected = hound::WavReader::open(
                 root.join("stream-reference")
                     .join(model.file())

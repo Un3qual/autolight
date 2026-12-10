@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Developer-only native export; no Python dependency in the application."""
+import argparse
 import sys, types
 from pathlib import Path
 import torch
 import coremltools as ct
 # Reuse the pinned checkpoint loader used by the reference evaluation.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'docs/evidence/stem-separation'))
+from asset_workspace import checked_workspace
 from probe import load_model
-ROOT = Path(sys.argv[2])
 torch.backends.mha.set_fastpath_enabled(False)
 torch.set_num_threads(4)
 torch.set_num_interop_threads(1)
@@ -52,8 +53,9 @@ class RoformerCore(torch.nn.Module):
         out = torch.stack((real,imag),dim=-1)
         if m.zero_dc: out = torch.cat((torch.zeros_like(out[:,:,:2]),out[:,:,2:]),dim=2)
         return out
-def main(name):
-    model, chunk, stems = load_model(ROOT, name)
+def main(name, root):
+    root = checked_workspace(root, "models", "sources")
+    model, chunk, stems = load_model(root, name)
     signal = torch.randn(1,2,chunk)*.02
     with torch.inference_mode():
         reference = model(signal)
@@ -83,10 +85,15 @@ def main(name):
         # full precision here; HTDemucs passes the same gate with FP16.
         precision = ct.precision.FLOAT32 if name == "bs-roformer" else ct.precision.FLOAT16
         result=ct.convert(trace,inputs=inputs,minimum_deployment_target=ct.target.macOS13,convert_to='mlprogram',compute_precision=precision,compute_units=ct.ComputeUnit.CPU_AND_GPU)
-        result.save(str(ROOT/'models'/f'{name}.mlpackage'))
+        result.save(str(root/'models'/f'{name}.mlpackage'))
         # Protobuf map ordering varies between processes; pin equivalent graphs
         # to deterministic bytes before the app checks their resource digest.
-        graph = ROOT / 'models' / f'{name}.mlpackage/Data/com.apple.CoreML/model.mlmodel'
+        graph = root / 'models' / f'{name}.mlpackage/Data/com.apple.CoreML/model.mlmodel'
         graph.write_bytes(ct.utils.load_spec(str(graph)).SerializeToString(deterministic=True))
         print('exported',name,flush=True)
-if __name__=='__main__': main(sys.argv[1])
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("name", choices=["htdemucs", "bs-roformer"])
+    parser.add_argument("root", type=Path)
+    args = parser.parse_args()
+    main(args.name, args.root)

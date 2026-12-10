@@ -34,7 +34,8 @@ fn cancellation_precedes_file_access_and_common_formats_use_decoded_pcm() {
 }
 #[test]
 fn replacing_an_imported_wav_keeps_snapshot_energy_valid() {
-    let path = std::env::temp_dir().join(format!("autolight-energy-{}.wav", std::process::id()));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("energy.wav");
     let write = || {
         let mut wav = hound::WavWriter::create(
             &path,
@@ -75,5 +76,4 @@ fn replacing_an_imported_wav_keeps_snapshot_energy_valid() {
         )
         .is_ok()
     );
-    std::fs::remove_file(path).unwrap();
 }

@@ -1,0 +1,29 @@
+name: Core ML analyzer
+
+on:
+  pull_request:
+    paths:
+      - 'crates/autolight-models/native/**'
+      - '.github/workflows/coreml-analyzer.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'crates/autolight-models/native/**'
+      - '.github/workflows/coreml-analyzer.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Clang static analyzer
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Analyze the Objective-C bridge
+        run: >-
+          xcrun clang --analyze -fobjc-arc -mmacosx-version-min=13.0
+          -Xanalyzer -analyzer-werror -Xanalyzer -analyzer-output=text
+          crates/autolight-models/native/stem_coreml.m

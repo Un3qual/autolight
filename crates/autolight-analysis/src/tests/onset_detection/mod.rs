@@ -13,7 +13,8 @@ fn cancellation_precedes_file_access_and_changed_pcm_is_rejected() {
         .unwrap_err()
         .contains("cancelled")
     );
-    let path = std::env::temp_dir().join(format!("autolight-onset-{}.wav", std::process::id()));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("onset.wav");
     let write = || {
         let mut wav = hound::WavWriter::create(
             &path,
@@ -64,5 +65,4 @@ fn cancellation_precedes_file_access_and_changed_pcm_is_rejected() {
         .unwrap_err()
         .contains("changed")
     );
-    std::fs::remove_file(path).unwrap();
 }
