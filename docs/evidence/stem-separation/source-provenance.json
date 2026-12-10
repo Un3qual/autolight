@@ -1,0 +1,17 @@
+{
+  "starrytong/SCNet": {
+    "commit": "5d95bf96b19c3eede63248d171efeca8e3abb948",
+    "archive_sha256": "84838721c48d43440d77b55e9302567bf0d60c51d2cf9b6125c830c37df7ffef",
+    "url": "https://codeload.github.com/starrytong/SCNet/zip/5d95bf96b19c3eede63248d171efeca8e3abb948"
+  },
+  "ZFTurbo/Music-Source-Separation-Training": {
+    "commit": "6fdad13686bb7e84d029ec66f9dbe76e65c93ebf",
+    "archive_sha256": "fa62b1ff7602e1dcaef1234274ad0ca4eafbea4c7c02554b1b8b5c64544cee9d",
+    "url": "https://codeload.github.com/ZFTurbo/Music-Source-Separation-Training/zip/6fdad13686bb7e84d029ec66f9dbe76e65c93ebf"
+  },
+  "demixr/scnet-executorch": {
+    "commit": "89f043bb939eb8726e9875d05e480b2a007fabc0",
+    "archive_sha256": "1d60fed9d77eefeb47782ae4eae9db7e561375709379f2e3d43e8d9c565f3103",
+    "url": "https://codeload.github.com/demixr/scnet-executorch/zip/89f043bb939eb8726e9875d05e480b2a007fabc0"
+  }
+}

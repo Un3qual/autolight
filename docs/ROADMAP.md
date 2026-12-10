@@ -1,85 +1,19 @@
-# Autolight Roadmap
+# Autolight roadmap
 
-This is the ordered execution queue. `docs/NOW.md` owns the current batch; this file is used only to promote the next batch when NOW is complete, blocked, or stale.
+[The current handoff](NOW.md) owns the selected batch. The product is a macOS Rust/GPUI workspace for reviewing song analysis and authoring editable lighting-design annotations. Visual legibility and responsive timeline interaction are acceptance criteria.
 
-## Direction
+## Delivered in the GPUI restart
 
-Forward app work targets Rust/CXX-Qt. Qt Quick/QML remains the UI layer, and Rust is the only checked-in application runtime.
+- Immutable audio imports, waveform and spectrogram navigation, frame-aligned seeking, playback-follow and a post-mixer scope and meter.
+- Point/range cues, keyboard and clipboard workflows, a searchable annotation browser, contextual controls and chronological undo/redo.
+- Editable beat grid, detection and snapping, reviewable audio-derived curves, scored events, sections and regions, and filtered/accepted suggestions with provenance.
+- Compatible nested processing, HPSS, four stem models, visual parametric EQ with live audition, shared numeric processing, and headless application and playback boundaries.
+- Focused timeline performance, bounded worker and cache lifetimes, and thirteen measured simplifications. [Verification and decisions](evidence/README.md)
 
-## Ready Queue
+## Proposals
 
-### 1. Rust CXX-Qt Smoke Spike
+[Node processing with independent timeline lanes](design/node-processing.md) is available for a design decision. The current tree remains the implemented model. Event Combination has been discussed and remains unselected.
 
-**Status:** complete
+## Deferred
 
-Prove that a Rust binary can start Qt, load `UI/Main.qml`, expose a minimal Rust `AppController`, and pass offscreen smoke.
-
-### 2. Rust Project Schema Fixture
-
-**Status:** complete
-
-Port `.autolight` schema version 1 to `autolight-core`, add fixture projects, and prove JSON round trips preserve unknown metadata/provenance/UI keys.
-
-### 3. Rust Graph And Marker Core
-
-**Status:** complete
-
-Port graph validation, source ancestor resolution, tree projection, editable marker mutation, manual track creation, and undo/redo.
-
-### 4. Rust Timeline Model MVP
-
-**Status:** complete
-
-Expose enough CXX-Qt model roles for QML to render the current demo track list and marker spans from Rust-owned state.
-
-### 5. Rust Cache Jobs And Transforms
-
-**Status:** complete
-
-Port cache metadata, transform registry, local job queue, progress, cancellation, rerun, and stale propagation.
-
-### 6. Rust Waveform And Analysis Artifacts
-
-**Status:** complete
-
-Port waveform LOD and deterministic beat/energy/harmonic artifact behavior needed for current app parity.
-
-### 7. Rust CXX-Qt Controller And QML Models
-
-**Status:** complete
-
-Expose Rust controller state, transform/timeline model surfaces, and the narrow action invokables needed for QML to use Rust-owned project data.
-
-### 8. Rust QML Binding Parity
-
-**Status:** complete
-
-Bind existing QML workflows to the Rust controller and models.
-
-### 9. Rust Marker And Tree Controller Actions
-
-**Status:** complete
-
-Wire marker selection/editing, derive-editable, undo/redo, and tree expansion through the Rust controller.
-
-### 10. Rust File And Playback Controller Actions
-
-**Status:** complete
-
-Wire file open/save/import and playback transport through the Rust controller.
-
-### 11. Rust Runtime Cutover
-
-**Status:** complete
-
-Make the Rust binary the run path after the parity gates pass and remove the superseded runtime surface.
-
-## Parking Lot
-
-These are intentionally not active:
-
-- Lighting export.
-- Slint or other UI toolkit migration.
-- Full source separation.
-- Multi-input graph transforms.
-- Advanced NLE features such as lasso, copy/paste, split/merge, automation curves, and lighting-console fixture profiles.
+Project saving and processing presets, checkpoint distribution, metronome and cue-range looping remain deferred. Additional platforms and any processing changes will need a selected batch and platform-specific verification.

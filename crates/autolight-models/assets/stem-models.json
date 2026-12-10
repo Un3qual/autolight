@@ -1,0 +1,20 @@
+{
+  "scnet": {
+    "scnet.mlpackage/Data/com.apple.CoreML/model.mlmodel": "4ebd81ef4f5e40d152a90e56ef7a814871914cfc7b2cd2c254bd2b6998e0b7c7",
+    "scnet.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "f1079e57c7b56bc6aa95703092f05af711143a89a5a18b9a11e3d0118bb17677",
+    "scnet.onnx": "f7a2d43e4d208ae7ad64e86dcaf1cc2263937b53b0b6d893505583ce8775019f"
+  },
+  "scnet-large": {
+    "scnet-large.mlpackage/Data/com.apple.CoreML/model.mlmodel": "68308e780215b489ea1559ae514d0da28d72a10bef08c68fbbd33131333bdcde",
+    "scnet-large.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "0271427ec22e8eb325c1b0e63591f9ec108bb34b3238f4c0963e4737cdc62db8",
+    "scnet-large.onnx": "3e4ac5997f896a18048b448702dc66f9481a2a84574baa8dc9d25c0ea15b30de"
+  },
+  "htdemucs": {
+    "htdemucs.mlpackage/Data/com.apple.CoreML/model.mlmodel": "aa0ee4e690d369b0b9a0a6ed972f812101720ed4a9168c64dfaf20e41760bfb4",
+    "htdemucs.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "c5ec5388b85a270f2911c2a75e4421777520873af7dbe8000995495c752299a1"
+  },
+  "bs-roformer": {
+    "bs-roformer.mlpackage/Data/com.apple.CoreML/model.mlmodel": "2357b0ec8003c4d4db81e0533f707930709ffdc000b676128fefacd49f08e164",
+    "bs-roformer.mlpackage/Data/com.apple.CoreML/weights/weight.bin": "a1a78203de96c5a4fad5cd08c579a90d4d6bf69ba1f7b79c0434881545a40937"
+  }
+}

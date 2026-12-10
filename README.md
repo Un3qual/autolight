@@ -1,82 +1,38 @@
 # Autolight
 
-Autolight is a desktop app for building graph-backed audio analysis timelines.
+Autolight is a macOS app for annotating songs with musical cues for lighting designers. Play and navigate a song, generate suggestions from audio, then review them and turn useful suggestions into editable points or ranges. Cue names, colors and notes carry the designer's intent.
 
-## Runtime Direction
+## Run on macOS
 
-Autolight runs through the Rust/CXX-Qt binary. Qt Quick/QML remains the UI layer, while Rust owns project, timeline, transform, marker-editing, file, job, cache, and playback controller behavior.
+Use Rust 1.95 or newer and an installed Xcode toolchain. Fetch the checksum-verified Beat This! assets once and launch the optimized GPUI app.
 
-## Working On The Repo
-
-Start from `docs/NOW.md`. It contains the one active implementation batch, target paths, verification commands, and handoff notes.
-
-Use `docs/ROADMAP.md` only when `docs/NOW.md` is complete, blocked, or stale. Use `docs/PROCESS.md` for the lightweight batch and handoff rules.
-
-## App
-
-Install or expose a Qt 6 development package that provides `qmake`. For example, on macOS with Homebrew:
-
-```bash
-brew install qt
-export QMAKE=/opt/homebrew/opt/qt/bin/qmake
+```sh
+python3 scripts/fetch-beat-models.py
+cargo run -p autolight-gpui --release --locked
+# Or open an audio file at launch
+cargo run -p autolight-gpui --release --locked -- /absolute/path/audio.wav
 ```
 
-For other platforms or Qt distributions, locate the Qt 6 `qmake` binary and set `QMAKE` to that path before running the commands below.
+Use **Import Audio** or **⌘O** to load WAV, MP3, AAC-LC or ALAC in M4A, FLAC, Ogg/Vorbis, or integer PCM AIFF. Import supports mono and stereo at 8–384 kHz and up to 4 GB of decoded PCM. Each import creates a temporary playback and analysis snapshot. AAC timing follows the decoded samples, including any retained encoder padding. Failed replacement imports leave the current song available.
 
-Run the app:
+## Work on a song
 
-```bash
-QMAKE=/opt/homebrew/opt/qt/bin/qmake cargo run -p autolight-app
-```
+| Task | Controls |
+| --- | --- |
+| Navigate and listen | Scroll to pan. Pinch or use Command-scroll to zoom. Drag the ruler or waveform to seek. Press Space to play or pause and **⌘0** to fit the song. **Follow** keeps the playhead in view. |
+| Add and edit cues | Drag in an annotation lane to create a range, or use **+ Point** or **+ Range**. Drag a cue to move it and its edges to resize it. Use the inspector for timing, name and color. **⇧⌘A** opens the annotation browser. |
+| Set the grid | Estimate beats/downbeats or enter BPM and phase. Use **Edit grid** to align bars, Shift-drag to adjust tempo, and enable snapping independently of grid visibility. |
+| Analyze and review | Add a compatible child from a layer's **+** menu. Audio can produce Energy, Onset strength, Frequency balance, beats or Sections. Curve children offer Events, Changes and sustained Regions. Beat and Region Filters operate on compatible suggestions, and Rhythmic density measures detected event counts. Select suggestions and accept them into editable cues. |
+| Inspect audio | Choose Blue, RGB or 3 Band waveform colors or enable the spectrogram. Audio layers can host harmonic/percussive separation, visual parametric EQ and stem separation. Select an audio source for listening without changing its analysis inputs. |
 
-For headless launch verification:
+Cue edits, layer edits, grid changes and bulk acceptance participate in undo/redo. Suggestions keep their applied settings and source provenance. The timeline shows the confirmed rendered-sample position and gives immediate seek preview. The actual sound reaches the speakers after device buffering.
 
-```bash
-QMAKE=/opt/homebrew/opt/qt/bin/qmake QT_QPA_PLATFORM=offscreen cargo run -p autolight-app -- --smoke
-```
+## Optional stem models
 
-Run the test suite:
+Stem audio offers SCNet Small, SCNet Large, HTDemucs and four-stem BS-RoFormer. Choose Drums, Bass, Other, Vocals or Instrumental. A change to an already prepared stem reuses the completed model set. Instrumental combines Drums, Bass and Other on demand.
 
-```bash
-QMAKE=/opt/homebrew/opt/qt/bin/qmake cargo test --workspace --locked
-```
+The model weights are external resources. See [stem setup, fidelity and checkpoint provenance](docs/evidence/stem-separation/README.md).
 
-## Current Scope
+## Develop
 
-- Create, open, and save `.autolight` project files.
-- Import one local audio file into a project.
-- Create graph-backed source, generated, and editable tracks.
-- Create blank manual cue tracks for direct authoring.
-- Run deterministic fixed-interval marker transforms through the Rust local job queue.
-- Persist project tracks, markers, provenance, job summaries, and cache references as JSON.
-- Restore saved timeline zoom, horizontal scroll, and selected track when reopening a project.
-- Render project tracks and marker counts in a QML timeline shell.
-- Display generated and editable tracks as a nested transform tree.
-- Render saved waveform, energy, and harmonic/color artifact previews when they exist in project data.
-- Move, resize, select, and delete editable cue markers directly on the timeline.
-- Undo and redo manual track and marker edits during the current app session.
-- Snap editable marker movement to visible generated timing markers, with a modifier-key bypass for free placement.
-- Render zoom-adaptive waveform detail from saved artifact payloads while keeping playback follow, scrubbing, and scrolling responsive.
-
-## Basic Workflow
-
-1. Launch the app with `QMAKE=/opt/homebrew/opt/qt/bin/qmake cargo run -p autolight-app`.
-2. Use `Import Audio` to add a local audio file as a source track.
-3. Select the source track and use `Play`, `Pause`, `Stop`, or the scrubber to inspect the audio.
-4. Use the timeline zoom and horizontal navigation controls to inspect markers at the needed time scale.
-5. With the source track selected, choose `Add Markers` or `Add Transform` to create generated marker tracks.
-6. Run generated tracks by selecting them and choosing `Run`.
-7. Expand or collapse parent tracks to inspect nested saved outputs.
-8. After completion, choose `Derive Editable` to create editable cue markers from a generated track.
-9. Choose `Manual Track` to create an empty editable cue track for direct authoring.
-10. Click cues to select them, shift-click to multi-select, drag selected cues to move them, and drag cue edges to resize duration cues.
-11. Use `Undo` and `Redo` to recover from marker and manual-track edits during the current session.
-12. Use generated timing tracks as snap guides while editing; hold the snap-bypass modifier for free placement.
-13. Use `Save` or `Save As` to write a `.autolight` project file.
-14. Use `Open` to reload a saved project.
-
-Timeline zoom, horizontal scroll, and the selected track are stored in the `.autolight` project when you save.
-
-## Cache Recovery
-
-Autolight records generated artifact metadata in the `.autolight` project file and stores produced artifact bytes under cache paths relative to the saved project directory. If a cached artifact is missing or corrupted, `Check Cache` marks affected generated tracks as `stale` while preserving visible markers and editable derived tracks. Select a stale or failed generated track and choose `Rerun` to regenerate its output.
+[Current handoff](docs/NOW.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Verification](docs/PROCESS.md) · [Engineering evidence](docs/evidence/README.md)

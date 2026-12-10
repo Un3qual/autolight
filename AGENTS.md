@@ -13,7 +13,9 @@ Do not begin by scanning old local notes or stale PR transcripts. `docs/NOW.md` 
 
 ## Current Direction
 
-All product work targets the Rust/CXX-Qt app. Qt Quick/QML remains the UI layer; Rust owns the runtime, project model, job execution, timeline model, and controller surfaces.
+Autolight annotates songs with rich cue points for lighting designers. Audio processing is the primary way to generate useful annotations, with manual review and editing. Cue labels, notes and colors describe or organize annotations; the designer decides their meaning. The app does not model lighting fixtures, fades, brightness changes or color commands.
+
+New product work targets a fresh Rust/GPUI app using GPUI Kit's matched upstream dependency set. Start with macOS and a glassy appearance; visual quality and smooth scrolling/scrubbing are acceptance criteria. Rust owns runtime and application state. The previous Qt/QML app has been retired; its code is available in Git history. Do not carry forward old-screen parity as a requirement.
 
 ## Batch Rules
 
