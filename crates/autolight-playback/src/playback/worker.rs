@@ -4,23 +4,24 @@ use super::stream::WavStream;
 use super::{Desired, EqControl, Shared, Snapshot};
 use crate::{audio_monitor::EqMonitor, live};
 use rodio::{Player, mixer::Mixer};
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, atomic::Ordering},
+    time::Duration,
+};
 pub(super) struct PreparedAudio {
     pub(super) stream: BufferedStream,
     pub(super) writer: PcmWriter,
     pub(super) wav: WavStream,
-    pub(super) offset: f64,
     pub(super) eq: Option<live::Sender>,
 }
 impl PreparedAudio {
-    pub(super) fn new((mut wav, offset): (WavStream, f64)) -> Self {
+    pub(super) fn new(mut wav: WavStream) -> Self {
         let (mut writer, stream) = pcm_buffer(wav.spec.channels, wav.spec.sample_rate);
         writer.fill(&mut wav);
         Self {
             stream,
             writer,
             wav,
-            offset,
             eq: None,
         }
     }
@@ -70,7 +71,6 @@ pub(super) struct Session {
     pub(super) player: Player,
     pub(super) decode: (PcmWriter, WavStream),
     pub(super) clock: Arc<AudioClock>,
-    pub(super) offset: f64,
 }
 pub(super) struct RetiredAudio {
     pub(super) writer: PcmWriter,
@@ -125,7 +125,6 @@ impl Session {
             player,
             decode: (audio.writer, audio.wav),
             eq: audio.eq,
-            offset: audio.offset,
             clock,
             gain_target,
         };
@@ -153,8 +152,17 @@ impl Session {
         let (writer, wav) = &mut self.decode;
         writer.fill(wav);
     }
-    pub(super) fn position(&self, duration: f64) -> f64 {
-        (self.offset + self.clock.seconds()).min(duration)
+    pub(super) fn position(&self) -> (f64, bool) {
+        let wav = &self.decode.1;
+        let channels = u64::from(self.clock.channels);
+        // Use the same sample boundary for EOF and the reported position after a seek.
+        let samples =
+            u64::from(wav.start_frame) * channels + self.clock.samples.load(Ordering::Relaxed);
+        let total_samples = wav.reader.sample_count();
+        let seconds = samples.min(total_samples) as f64
+            / f64::from(self.clock.channels)
+            / f64::from(self.clock.rate);
+        (seconds, samples >= total_samples)
     }
 }
 
@@ -298,8 +306,7 @@ pub(super) fn run_with_output(
             continue;
         };
         let device_lost = device_error.is_some();
-        let duration = source.duration_seconds();
-        let result = (|| -> Result<Option<f64>, String> {
+        let result = (|| -> Result<Option<(f64, bool)>, String> {
             if let Some(error) = device_error {
                 return Err(format!(
                     "Audio output stopped: {error}. Press Play to retry."
@@ -377,14 +384,14 @@ pub(super) fn run_with_output(
             } else {
                 active.player.pause();
             }
-            Ok(Some(active.position(duration)))
+            Ok(Some(active.position()))
         })();
-        let (seconds, error) = match result {
-            Ok(Some(seconds)) => (seconds, None),
+        let (seconds, at_end, error) = match result {
+            Ok(Some((seconds, at_end))) => (seconds, at_end, None),
             Ok(None) => continue 'worker,
-            Err(error) => (previous_position, Some(error)),
+            Err(error) => (previous_position, false, Some(error)),
         };
-        let playing = error.is_none() && desired.playing && seconds < duration;
+        let playing = error.is_none() && desired.playing && !at_end;
         if !playing && let Some(active) = &session {
             active.player.pause();
         }

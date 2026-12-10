@@ -7,13 +7,6 @@ pub(super) struct AudioClock {
     pub(super) channels: u16,
     pub(super) rate: u32,
 }
-impl AudioClock {
-    pub(super) fn seconds(&self) -> f64 {
-        self.samples.load(std::sync::atomic::Ordering::Relaxed) as f64
-            / f64::from(self.channels)
-            / f64::from(self.rate)
-    }
-}
 pub(super) struct PcmWriter {
     pub(super) producer: rtrb::Producer<f32>,
     pub(super) channels: usize,

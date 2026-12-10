@@ -9,6 +9,7 @@ use std::{
 pub(super) struct WavStream<R: Read + Seek = BufReader<File>> {
     pub(super) reader: PcmReader<R>,
     pub(super) spec: hound::WavSpec,
+    pub(super) start_frame: u32,
     pub(super) error: AudioError,
     pub(super) _decoded: Arc<autolight_audio::source::DecodedAudio>,
 }
@@ -17,7 +18,7 @@ impl WavStream {
         source: &WaveformSource,
         seconds: f64,
         error: AudioError,
-    ) -> Result<(Self, f64), String> {
+    ) -> Result<Self, String> {
         let reader = BufReader::new(source.open_audio()?);
         Self::from_reader(source, reader, seconds, error)
     }
@@ -28,7 +29,7 @@ impl<R: Read + Seek> WavStream<R> {
         reader: R,
         seconds: f64,
         error: AudioError,
-    ) -> Result<(Self, f64), String> {
+    ) -> Result<Self, String> {
         let mut reader = PcmReader::new(reader)?;
         let spec = reader.spec();
         if !source.matches_pcm_domain(spec, reader.sample_count()) {
@@ -40,15 +41,13 @@ impl<R: Read + Seek> WavStream<R> {
         reader
             .seek(frame)
             .map_err(|e| format!("Cannot seek audio: {e}"))?;
-        Ok((
-            Self {
-                reader,
-                spec,
-                error,
-                _decoded: source.pcm().clone(),
-            },
-            f64::from(frame) / f64::from(spec.sample_rate),
-        ))
+        Ok(Self {
+            reader,
+            spec,
+            start_frame: frame,
+            error,
+            _decoded: source.pcm().clone(),
+        })
     }
 }
 impl<R: Read + Seek> Iterator for WavStream<R> {

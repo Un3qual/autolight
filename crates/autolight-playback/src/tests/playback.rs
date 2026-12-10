@@ -455,8 +455,8 @@ fn assert_worker_error_keeps_pcm_storage_off_the_callback(device_error: bool) {
 fn seek_starts_on_the_requested_stereo_frame() {
     let fixture = Fixture::new();
     let source = fixture.source();
-    let (mut stream, offset) = WavStream::open(&source, 0.7319, Arc::default()).unwrap();
-    assert_eq!(offset, 0.731875);
+    let mut stream = WavStream::open(&source, 0.7319, Arc::default()).unwrap();
+    assert_eq!(stream.start_frame, 5855);
     assert_eq!(stream.next(), Some(0.731875));
     assert_eq!(stream.next(), Some(-0.731875));
     assert_eq!(stream.count(), 4288);
@@ -490,7 +490,7 @@ fn integer_playback_uses_the_same_full_scale_as_import() {
             &autolight_audio::job_progress::JobProgress::default(),
         )
         .unwrap();
-        let (stream, _) = WavStream::open(&source, 0.0, Arc::default()).unwrap();
+        let stream = WavStream::open(&source, 0.0, Arc::default()).unwrap();
         assert_eq!(stream.collect::<Vec<_>>(), [-0.5, 0.5]);
         assert_eq!(
             source.levels[0].peaks,
@@ -563,27 +563,27 @@ fn rendered_clock_stays_paused_and_eof_can_seek_backward() {
     for _ in 0..200 {
         output.next();
     }
-    assert_eq!(session.as_ref().unwrap().position(1.0), 0.5);
+    assert_eq!(session.as_ref().unwrap().position(), (0.5, false));
     session.as_ref().unwrap().player.play();
     for _ in 0..200 {
         output.next();
     }
-    assert!((session.as_ref().unwrap().position(1.0) - 0.6).abs() < 0.006);
+    assert!((session.as_ref().unwrap().position().0 - 0.6).abs() < 0.006);
     session.as_ref().unwrap().player.pause();
     for _ in 0..400 {
         output.next();
     }
-    let paused = session.as_ref().unwrap().position(1.0);
+    let paused = session.as_ref().unwrap().position();
     for _ in 0..400 {
         output.next();
     }
-    assert_eq!(session.as_ref().unwrap().position(1.0), paused);
+    assert_eq!(session.as_ref().unwrap().position(), paused);
     session.as_ref().unwrap().player.play();
     for _ in 0..2000 {
         output.next();
     }
     assert!(session.as_ref().unwrap().player.empty());
-    assert_eq!(session.as_ref().unwrap().position(1.0), 1.0);
+    assert_eq!(session.as_ref().unwrap().position(), (1.0, true));
     Session::install(
         &mut session,
         PreparedAudio::new(WavStream::open(&source, 0.25, Arc::default()).unwrap()),
@@ -594,7 +594,40 @@ fn rendered_clock_stays_paused_and_eof_can_seek_backward() {
     for _ in 0..100 {
         output.next();
     }
-    assert_eq!(session.as_ref().unwrap().position(1.0), 0.25);
+    assert_eq!(session.as_ref().unwrap().position(), (0.25, false));
+}
+
+#[test]
+fn seek_then_drain_publishes_exact_eof_and_allows_restart() {
+    use autolight_audio::test_support::AudioFixture;
+
+    // At this split the two separately rounded times undershoot the duration.
+    let fixture = AudioFixture::new(48_000, 2, 102, |_, _| 0.25);
+    let mut playback = Playback::offline(fixture.source.clone());
+    playback.seek(10.0 / 48_000.0);
+    playback.set_playing(true);
+    let (mixer, mut callback) = rodio::mixer::mixer(rodio::nz!(2), rodio::nz!(48000));
+    let worker = OfflineWorker::start(playback.shared.clone(), move |_| {
+        Ok(Output {
+            _device: None,
+            mixer: mixer.clone(),
+        })
+    });
+    worker.wait_for_snapshot(|s| s.playing);
+    for _ in 0..4096 {
+        callback.next();
+    }
+    let ended = worker.wait_for_snapshot(|s| s.seconds > 101.75 / 48_000.0);
+    assert_eq!(ended.seconds, 0.002125);
+    assert!(!ended.playing && ended.error.is_none());
+    assert!(!playback.desired().playing);
+
+    playback.seek(0.0);
+    playback.set_playing(true);
+    let revision = playback.desired().revision;
+    let restarted = worker.wait_for_snapshot(|s| s.revision == revision);
+    assert_eq!(restarted.seconds, 0.0);
+    assert!(restarted.playing);
 }
 
 #[test]
@@ -630,9 +663,7 @@ fn callback_remains_nonblocking_while_worker_reader_is_delayed() {
         release: release_rx,
         delay: delay.clone(),
     };
-    let mut wav = WavStream::from_reader(&fixture.source(), reader, 0.0, Arc::default())
-        .unwrap()
-        .0;
+    let mut wav = WavStream::from_reader(&fixture.source(), reader, 0.0, Arc::default()).unwrap();
     delay.store(true, std::sync::atomic::Ordering::Relaxed);
     let worker = std::thread::spawn(move || {
         let mut writer = writer;
@@ -768,11 +799,11 @@ fn compressed_playback_and_seek_match_the_waveform_pcm_and_keep_it_alive() {
             .samples::<f32>()
             .collect::<Result<Vec<_>, _>>()
             .unwrap();
-        let (stream, _) = WavStream::open(&source, 0.0, Arc::default()).unwrap();
+        let stream = WavStream::open(&source, 0.0, Arc::default()).unwrap();
         assert_eq!(stream.collect::<Vec<_>>(), expected, "{name}");
-        let (stream, offset) = WavStream::open(&source, 0.537, Arc::default()).unwrap();
+        let stream = WavStream::open(&source, 0.537, Arc::default()).unwrap();
         let frame = (0.537 * f64::from(source.sample_rate)).floor() as usize;
-        assert_eq!(offset, frame as f64 / f64::from(source.sample_rate));
+        assert_eq!(stream.start_frame as usize, frame);
         let from = frame * usize::from(source.channels);
         drop(source);
         assert!(cache_path.exists());
