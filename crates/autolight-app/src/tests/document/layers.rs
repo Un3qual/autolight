@@ -24,3 +24,32 @@ fn onset_parent_contract() {
         Some(LayerId::OnsetStrength)
     );
 }
+
+#[test]
+fn move_preview_matches_commit_and_reveal_without_changing_the_document() {
+    let mut layers = Layers::default();
+    let filter = layers.add(LayerKind::FrequencyFilter).unwrap();
+    layers.test_record_mut(filter).unwrap().header.collapsed = true;
+    let before = layers.visible_layers();
+    for at in [
+        Placement {
+            parent: Some(filter),
+            before: None,
+        },
+        Placement {
+            parent: Some(LayerId::Audio),
+            before: Some(filter),
+        },
+        Placement {
+            parent: Some(LayerId::Audio),
+            before: Some(LayerId::OnsetStrength),
+        },
+    ] {
+        let preview = layers.preview_move(LayerId::OnsetStrength, at).unwrap();
+        let mut committed = layers.clone();
+        committed.move_subtree(LayerId::OnsetStrength, at).unwrap();
+        committed.reveal(at.parent.unwrap());
+        assert_eq!(preview, committed.visible_layers());
+        assert_eq!(layers.visible_layers(), before);
+    }
+}

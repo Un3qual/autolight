@@ -227,12 +227,10 @@ impl Workspace {
     pub(crate) fn remove_layer_state(&mut self, id: LayerId) {
         self.editors.remove(id);
 
-        self.jobs.remove(id);
+        let span = self.jobs.remove(id);
+        self.finish_diagnostic(span, crate::diagnostics::capture::Outcome::Cancelled);
         self.processing_indicators.remove(&id);
         self.remove_source(id);
-        if let Some(job) = self.job_mut(id) {
-            job.clear_progress();
-        }
         if self.grid_analysis_layer == Some(id) {
             self.grid_analysis_layer = self
                 .layers
@@ -270,8 +268,6 @@ impl Workspace {
             self.listen_to(crate::processing::inputs::audio::AudioInput::Original, cx);
         }
         for id in ids.into_iter().rev() {
-            let span = self.jobs.remove(id);
-            self.finish_diagnostic(span, crate::diagnostics::capture::Outcome::Cancelled);
             self.remove_layer_state(id);
         }
         self.spectrogram.borrow_mut().clear();

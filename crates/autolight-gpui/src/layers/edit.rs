@@ -4,7 +4,7 @@ use crate::{
     layers::{LayerId, Placement, RULER_HEIGHT, Row},
 };
 use gpui_kit::{Context, Pixels, Point, ScrollWheelEvent, Window, px};
-use std::time::Instant;
+use std::{collections::HashMap, time::Instant};
 
 enum EditKind {
     Resize {
@@ -13,7 +13,6 @@ enum EditKind {
     Reorder {
         drop: Option<LayerDrop>,
         moved: bool,
-        frozen: Vec<Row>,
         picked_up: Vec<Row>,
         pointer: Point<Pixels>,
         motion: Box<LayerMotion>,
@@ -38,19 +37,69 @@ pub struct LayerEdit {
     kind: EditKind,
 }
 struct LayerMotion {
-    from: Vec<Row>,
+    from: HashMap<LayerId, Row>,
+    frozen: HashMap<LayerId, Row>,
+    headers: Vec<crate::layers::Layer>,
+    destination: Option<(Placement, f32)>,
+    #[cfg(test)]
+    builds: usize,
     to: Vec<Row>,
     started: Instant,
     progress: f32,
 }
 impl LayerMotion {
+    fn retarget(
+        &mut self,
+        layers: &crate::layers::Layers,
+        id: LayerId,
+        at: Placement,
+        picked_up: &[Row],
+        (height, offset): (f32, f32),
+        now: Instant,
+    ) {
+        // Feedback and validation still run on every move. Only the animation
+        // destination depends exclusively on the placement and layout.
+        let headers = layers.records().iter().map(|r| r.header);
+        if self.destination == Some((at, height))
+            && self.headers.iter().copied().eq(headers.clone())
+        {
+            return;
+        }
+        let Ok(visible) = layers.preview_move(id, at) else {
+            return;
+        };
+        #[cfg(test)]
+        {
+            self.builds += 1;
+        }
+        self.destination = Some((at, height));
+        self.headers.clear();
+        self.headers.extend(headers);
+        let target = drag_destination(
+            id,
+            &self.frozen,
+            picked_up,
+            super::layout::layout_rows(visible, height),
+            offset,
+        );
+        if !same_positions(&self.to, &target) {
+            self.from = self.rows().into_iter().map(|r| (r.layer.id, r)).collect();
+            self.started = now;
+            self.progress = 0.0;
+        }
+        self.to = target;
+    }
+
     fn rows(&self) -> Vec<Row> {
+        if self.progress >= 1.0 {
+            return self.to.clone();
+        }
         let t = self.progress * self.progress * (3.0 - 2.0 * self.progress);
         self.to
             .iter()
             .map(|target| {
                 let mut row = *target;
-                if let Some(origin) = self.from.iter().find(|r| r.layer.id == row.layer.id) {
+                if let Some(origin) = self.from.get(&row.layer.id) {
                     row.top = origin.top + (row.top - origin.top) * t;
                     row.height = origin.height + (row.height - origin.height) * t;
                 }
@@ -211,11 +260,15 @@ impl Workspace {
             EditKind::Reorder {
                 drop: None,
                 moved: false,
-                frozen,
                 picked_up,
                 pointer: position,
                 motion: Box::new(LayerMotion {
-                    from: remaining.clone(),
+                    from: HashMap::new(),
+                    frozen: frozen.into_iter().map(|r| (r.layer.id, r)).collect(),
+                    headers: Vec::new(),
+                    destination: None,
+                    #[cfg(test)]
+                    builds: 0,
                     to: remaining,
                     started: cx.background_executor().now(),
                     progress: 1.0,
@@ -236,18 +289,6 @@ impl Workspace {
             matches!(edit.kind, EditKind::Reorder { .. })
                 .then(|| self.layer_drop(edit.id, position))
         });
-        let target = self.layer_edit.as_ref().and_then(|edit| {
-            if let EditKind::Reorder {
-                frozen, picked_up, ..
-            } = &edit.kind
-            {
-                candidate.as_ref().filter(|d| d.valid).map(|drop| {
-                    self.drag_destination(edit.id, frozen, picked_up, drop, edit.offset)
-                })
-            } else {
-                None
-            }
-        });
         self.advance_layer_animation(cx.background_executor().now());
         let Some(edit) = &mut self.layer_edit else {
             return;
@@ -260,60 +301,25 @@ impl Workspace {
                 moved,
                 pointer,
                 motion,
-                ..
+                picked_up,
             } => {
                 *moved |= delta.abs() >= 3.0 || f32::from(position.x - edit.anchor.x).abs() >= 3.0;
                 *pointer = position;
-                if let Some(target) = target
-                    && !same_positions(&motion.to, &target)
-                {
-                    motion.from = motion.rows();
-                    motion.to = target;
-                    motion.started = cx.background_executor().now();
-                    motion.progress = 0.0;
+                if let Some(d) = candidate.as_ref().filter(|d| d.valid) {
+                    motion.retarget(
+                        &self.layers,
+                        edit.id,
+                        d.at,
+                        picked_up,
+                        (f32::from(self.timeline_bounds.size.height), edit.offset),
+                        cx.background_executor().now(),
+                    );
                 }
                 *drop = candidate;
             }
         }
         self.layer_offset = self.layer_offset.min(self.layer_scroll_max());
         cx.notify();
-    }
-    fn drag_destination(
-        &self,
-        id: LayerId,
-        frozen: &[Row],
-        picked_up: &[Row],
-        drop: &LayerDrop,
-        offset: f32,
-    ) -> Vec<Row> {
-        let branch = self.layers.subtree_ids(id);
-        let mut candidate = self.layers.clone();
-        if candidate.move_subtree(id, drop.at).is_err() {
-            return Vec::new();
-        }
-        if let Some(parent) = drop.at.parent {
-            candidate.reveal(parent);
-        }
-        let mut top = RULER_HEIGHT - offset;
-        let gap_height: f32 = picked_up.iter().map(|r| r.height).sum();
-        let mut rows = Vec::new();
-        for mut row in candidate.rows(f32::from(self.timeline_bounds.size.height)) {
-            if row.layer.id == id {
-                top += gap_height;
-            }
-            if branch.contains(&row.layer.id) {
-                continue;
-            }
-            if let Some(original) = frozen.iter().find(|r| r.layer.id == row.layer.id)
-                && original.layer.collapsed == row.layer.collapsed
-            {
-                row.height = original.height;
-            }
-            row.top = top;
-            top += row.height;
-            rows.push(row);
-        }
-        rows
     }
     fn layer_drop(&self, id: LayerId, position: Point<Pixels>) -> LayerDrop {
         let rows = self.committed_layer_rows();
@@ -516,6 +522,38 @@ impl Workspace {
         let drop = self.current_drop()?;
         drop.target.map(|id| (id, drop.valid))
     }
+}
+
+fn drag_destination(
+    id: LayerId,
+    frozen: &HashMap<LayerId, Row>,
+    picked_up: &[Row],
+    mut rows: Vec<Row>,
+    offset: f32,
+) -> Vec<Row> {
+    let mut top = RULER_HEIGHT - offset;
+    let mut branch_depth = None;
+    rows.retain_mut(|row| {
+        if row.layer.id == id {
+            top += picked_up.iter().map(|r| r.height).sum::<f32>();
+            branch_depth = Some(row.depth);
+            return false;
+        }
+        // Descendants follow the dragged root contiguously in display order.
+        if branch_depth.is_some_and(|depth| row.depth > depth) {
+            return false;
+        }
+        branch_depth = None;
+        if let Some(original) = frozen.get(&row.layer.id)
+            && original.layer.collapsed == row.layer.collapsed
+        {
+            row.height = original.height;
+        }
+        row.top = top;
+        top += row.height;
+        true
+    });
+    rows
 }
 
 fn same_positions(a: &[Row], b: &[Row]) -> bool {

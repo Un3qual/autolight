@@ -101,9 +101,13 @@ impl Layers {
         }
         Ok(())
     }
-    fn new_layer(&mut self, kind: LayerKind, parent: Option<LayerId>) -> super::Record {
+    fn allocate_id(&mut self, kind: LayerKind) -> LayerId {
         let id = LayerId::new(kind, self.next_instance);
         self.next_instance += 1;
+        id
+    }
+    fn new_layer(&mut self, kind: LayerKind, parent: Option<LayerId>) -> super::Record {
+        let id = self.allocate_id(kind);
         super::Record::new(Layer {
             id,
             parent,
@@ -200,6 +204,13 @@ impl Layers {
             })
     }
     pub fn validate_move(&self, id: LayerId, at: Placement) -> Result<(), &'static str> {
+        self.move_indices(id, at).map(|_| ())
+    }
+    fn move_indices(
+        &self,
+        id: LayerId,
+        at: Placement,
+    ) -> Result<(std::ops::Range<usize>, usize), &'static str> {
         let range = self.subtree_range(id).ok_or("Layer no longer exists")?;
         if at
             .parent
@@ -207,7 +218,7 @@ impl Layers {
         {
             return Err("A layer cannot be placed inside itself or its descendants");
         }
-        self.placement_index(id.kind(), at)?;
+        let target = self.placement_index(id.kind(), at)?;
         if at.before != Some(id)
             && at
                 .before
@@ -220,27 +231,49 @@ impl Layers {
         {
             return Err("Layer input revision exhausted");
         }
-        Ok(())
+        Ok((range, target))
     }
+
+    /// Project the drop and reveal its ancestors using only copyable layout data.
+    pub fn preview_move(
+        &self,
+        id: LayerId,
+        at: Placement,
+    ) -> Result<Vec<(Layer, usize)>, &'static str> {
+        let (range, target) = self.move_indices(id, at)?;
+        let mut headers: Vec<_> = self.items.iter().map(|r| r.header).collect();
+        if headers[range.start].parent != at.parent {
+            headers[range.start].parent = at.parent;
+            headers[range.start].input_revision += 1;
+        }
+        rotate_branch(&mut headers, range, target);
+        let mut reveal = at.parent;
+        for layer in headers.iter_mut().rev() {
+            if reveal.is_none() {
+                break;
+            }
+            if Some(layer.id) == reveal {
+                layer.visible = true;
+                layer.collapsed = false;
+                reveal = layer.parent;
+            }
+        }
+        Ok(Self::visible_headers(headers))
+    }
+
     pub fn move_subtree(&mut self, id: LayerId, at: Placement) -> Result<MoveEffect, &'static str> {
-        self.validate_move(id, at)?;
+        let (range, target) = self.move_indices(id, at)?;
         if at.before == Some(id) {
             return Ok(MoveEffect {
                 parent_changed: false,
             });
         }
-        let range = self.subtree_range(id).ok_or("Layer no longer exists")?;
-        let target = self.placement_index(id.kind(), at)?;
         let parent_changed = self.items[range.start].parent != at.parent;
         self.items[range.start].header.parent = at.parent;
         if parent_changed {
             self.items[range.start].header.input_revision += 1;
         }
-        if target >= range.end {
-            self.items[range.start..target].rotate_left(range.len());
-        } else if target < range.start {
-            self.items[target..range.end].rotate_right(range.len());
-        }
+        rotate_branch(&mut self.items, range, target);
         Ok(MoveEffect { parent_changed })
     }
     #[cfg(any(test, feature = "test-support"))]
@@ -262,7 +295,7 @@ impl Layers {
                 **cues = cues.fork();
             }
             let old = layer.id;
-            layer.header.id = self.new_layer(old.kind(), layer.parent).id;
+            layer.header.id = self.allocate_id(old.kind());
             if let Some(parent) = layer.parent.and_then(|p| remap.get(&p).copied()) {
                 layer.header.parent = Some(parent);
                 // Retained results carry the old binding revision. Keep later moves
@@ -307,9 +340,12 @@ impl Layers {
         removed
     }
     pub fn visible_layers(&self) -> Vec<(Layer, usize)> {
+        Self::visible_headers(self.items.iter().map(|r| r.header))
+    }
+    fn visible_headers(headers: impl IntoIterator<Item = Layer>) -> Vec<(Layer, usize)> {
         let mut ancestors: Vec<(LayerId, bool)> = Vec::new();
         let mut visible = Vec::new();
-        for layer in &self.items {
+        for layer in headers {
             while ancestors.last().map(|p| p.0) != layer.parent {
                 if ancestors.pop().is_none() {
                     break;
@@ -317,7 +353,7 @@ impl Layers {
             }
             let hidden = ancestors.last().is_some_and(|p| p.1) || !layer.visible;
             if !hidden {
-                visible.push((layer.header, ancestors.len()));
+                visible.push((layer, ancestors.len()));
             }
             ancestors.push((layer.id, hidden || layer.collapsed));
         }
@@ -386,5 +422,13 @@ impl Layers {
                 before,
             },
         );
+    }
+}
+
+fn rotate_branch<T>(items: &mut [T], range: std::ops::Range<usize>, target: usize) {
+    if target >= range.end {
+        items[range.start..target].rotate_left(range.len());
+    } else if target < range.start {
+        items[target..range.end].rotate_right(range.len());
     }
 }

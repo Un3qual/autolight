@@ -18,6 +18,7 @@ gpui_kit::actions!(annotation_browser, [ToggleAnnotationBrowser]);
 struct Source {
     id: LayerId,
     name: String,
+    renamed: bool,
     editor: CueEditor,
 }
 #[derive(Clone, Copy)]
@@ -105,20 +106,26 @@ impl Browser {
             layers
                 .records()
                 .iter()
-                .filter_map(|l| layers.cue(l.id).map(|c| (l.id, c)))
+                .filter_map(|r| r.cues.as_deref().map(|editor| (r, editor)))
         };
+        let mut previous = self.sources.iter();
         let same = self.cache_valid
-            && current().count() == self.sources.len()
-            && current().zip(&self.sources).all(|((id, editor), old)| {
-                id == old.id && layers.name(id) == old.name && editor.shares_items(&old.editor)
-            });
+            && current().all(|(r, editor)| {
+                previous.next().is_some_and(|old| {
+                    r.id == old.id
+                        && r.name.as_deref() == old.renamed.then_some(old.name.as_str())
+                        && editor.shares_items(&old.editor)
+                })
+            })
+            && previous.next().is_none();
         if !same {
             self.cache_valid = true;
             // Arc snapshots keep identity valid across undo and allocator address reuse.
             self.sources = current()
-                .map(|(id, editor)| Source {
-                    id,
-                    name: layers.name(id),
+                .map(|(r, editor)| Source {
+                    id: r.id,
+                    name: r.name.clone().unwrap_or_else(|| r.id.label()),
+                    renamed: r.name.is_some(),
                     editor: editor.fork(),
                 })
                 .collect();

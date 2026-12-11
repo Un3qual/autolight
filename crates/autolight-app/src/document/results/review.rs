@@ -10,24 +10,7 @@ impl Layers {
             .map_or_else(|| layer.processor(), |o| o.settings.algorithm.name())
     }
     pub fn event_data(&self, layer: LayerId) -> Option<(&[f32], u64)> {
-        match layer.kind() {
-            LayerKind::Sections => self
-                .sections_result(&layer)
-                .and_then(|s| s.output.as_ref().map(|o| (o.starts.as_slice(), s.run))),
-            LayerKind::Events
-            | LayerKind::Changes
-            | LayerKind::Regions
-            | LayerKind::BeatFilter
-            | LayerKind::RegionFilter => self
-                .events_result(&layer)
-                .and_then(|s| s.output.as_ref().map(|o| (o.events.times(), s.run))),
-            LayerKind::Beats | LayerKind::Downbeats => self.analysis_result(&layer).and_then(|s| {
-                s.output
-                    .as_ref()
-                    .map(|o| (layer.events(o), s.completed.run))
-            }),
-            _ => None,
-        }
+        self.record(layer)?.event_data()
     }
     pub fn event_range(&self, layer: LayerId, index: usize) -> Option<(f64, f64)> {
         if layer.kind() == LayerKind::Sections {
@@ -64,5 +47,17 @@ impl Layers {
     }
     pub(crate) fn applied_input(&self, layer: LayerId) -> Option<&AudioInputProvenance> {
         self.record(layer)?.computation.data.applied_input()
+    }
+}
+
+impl crate::document::layers::Record {
+    pub fn event_data(&self) -> Option<(&[f32], u64)> {
+        use super::ResultData;
+        match &self.computation.data {
+            ResultData::Sections(s) => Some((&s.output.as_ref()?.starts, s.run)),
+            ResultData::Events(s) => Some((s.output.as_ref()?.events.times(), s.run)),
+            ResultData::Beats(s) => Some((self.id.events(s.output.as_ref()?), s.completed.run)),
+            _ => None,
+        }
     }
 }

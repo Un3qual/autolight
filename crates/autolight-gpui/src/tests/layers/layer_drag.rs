@@ -60,6 +60,10 @@ fn layer_drag_boundary_jitter_keeps_placement_until_deliberate_crossing(cx: &mut
                 }),
                 "small pointer corrections must keep the selected gap"
             );
+            let EditKind::Reorder { motion, .. } = &v.layer_edit.as_ref().unwrap().kind else {
+                panic!()
+            };
+            assert_eq!(motion.builds, 1, "jitter must reuse the projected rows");
         });
     }
     cx.simulate_mouse_move(
@@ -68,6 +72,13 @@ fn layer_drag_boundary_jitter_keeps_placement_until_deliberate_crossing(cx: &mut
         Modifiers::default(),
     );
     view.read_with(cx, |v, _| {
+        let EditKind::Reorder { motion, .. } = &v.layer_edit.as_ref().unwrap().kind else {
+            panic!()
+        };
+        assert_eq!(
+            motion.builds, 2,
+            "crossing the boundary must rebuild the rows"
+        );
         assert_eq!(
             v.current_drop().filter(|d| d.valid).map(|d| d.at),
             Some(Placement {
