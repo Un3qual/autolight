@@ -254,12 +254,9 @@ pub(super) fn run_with_output(
                 && state.desired.eq_revision == eq_revision
                 && state.device_error.is_none()
             {
-                if state.snapshot.playing
-                    || session
-                        .as_ref()
-                        .and_then(|s| s.eq.as_ref())
-                        .is_some_and(|s| s.pending())
-                {
+                // Paused playback cannot consume pending EQ controls. Play or
+                // a new revision wakes the worker and resumes delivery.
+                if state.snapshot.playing {
                     state = shared
                         .wake
                         .wait_timeout(state, Duration::from_millis(8))
@@ -321,8 +318,7 @@ pub(super) fn run_with_output(
                 .is_none_or(|active| active.target != desired.target())
             {
                 let Some((latest, mut prepared)) = prepare_latest(&shared, &desired, || {
-                    WavStream::open(&source, desired.seconds, Default::default())
-                        .map(PreparedAudio::new)
+                    WavStream::open(&source, desired.seconds).map(PreparedAudio::new)
                 })?
                 else {
                     return Ok(None);
@@ -376,7 +372,7 @@ pub(super) fn run_with_output(
             if active.eq.as_ref().is_some_and(|sender| sender.failed()) {
                 return Err("Live EQ encountered invalid audio".into());
             }
-            if let Some(error) = active.decode.1.error.lock().unwrap().take() {
+            if let Some(error) = active.decode.1.error.take() {
                 return Err(error);
             }
             if desired.playing {

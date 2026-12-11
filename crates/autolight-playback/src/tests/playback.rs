@@ -58,7 +58,7 @@ fn audit_buffered_callback_drop_does_not_free_frame_storage() {
 fn audit_initial_eq_rejects_source_rate_mismatch() {
     let fixture = Fixture::new();
     let source = fixture.source();
-    let mut prepared = PreparedAudio::new(WavStream::open(&source, 0.0, Arc::default()).unwrap());
+    let mut prepared = PreparedAudio::new(WavStream::open(&source, 0.0).unwrap());
     let control = |rate| EqControl {
         session: EqSessionId(1),
         revision: 1,
@@ -152,8 +152,7 @@ fn eq_control_latency_counts_edits_once_across_seeks_and_capture_changes() {
     let session = playback.replace_source_with_eq_at(source.clone(), plan.clone(), 0.0, true);
     let receive = |playback: &Playback| {
         let desired = playback.desired();
-        let mut audio =
-            PreparedAudio::new(WavStream::open(&source, desired.seconds, Arc::default()).unwrap());
+        let mut audio = PreparedAudio::new(WavStream::open(&source, desired.seconds).unwrap());
         audio.set_eq(desired.eq, &EqMonitor::default()).unwrap();
         assert_eq!(
             crate::allocation_counter::measure(|| {
@@ -317,7 +316,7 @@ fn mixer_replacements_keep_pcm_storage_and_controls_off_the_callback() {
     let (mixer, mut callback) = rodio::mixer::mixer(rodio::nz!(2), rodio::nz!(1000));
     mixer.add(rodio::source::Zero::new(rodio::nz!(2), rodio::nz!(1000)));
     let monitor = EqMonitor::default();
-    let mut prepared = PreparedAudio::new(WavStream::open(&source, 0.0, Arc::default()).unwrap());
+    let mut prepared = PreparedAudio::new(WavStream::open(&source, 0.0).unwrap());
     prepared
         .set_eq(
             Some(EqControl {
@@ -355,7 +354,7 @@ fn mixer_replacements_keep_pcm_storage_and_controls_off_the_callback() {
     for seconds in [0.2, 0.3, 0.4] {
         Session::install(
             &mut session,
-            PreparedAudio::new(WavStream::open(&source, seconds, Arc::default()).unwrap()),
+            PreparedAudio::new(WavStream::open(&source, seconds).unwrap()),
             &mixer,
             &Desired {
                 playing: true,
@@ -455,7 +454,7 @@ fn assert_worker_error_keeps_pcm_storage_off_the_callback(device_error: bool) {
 fn seek_starts_on_the_requested_stereo_frame() {
     let fixture = Fixture::new();
     let source = fixture.source();
-    let mut stream = WavStream::open(&source, 0.7319, Arc::default()).unwrap();
+    let mut stream = WavStream::open(&source, 0.7319).unwrap();
     assert_eq!(stream.start_frame, 5855);
     assert_eq!(stream.next(), Some(0.731875));
     assert_eq!(stream.next(), Some(-0.731875));
@@ -490,7 +489,7 @@ fn integer_playback_uses_the_same_full_scale_as_import() {
             &autolight_audio::job_progress::JobProgress::default(),
         )
         .unwrap();
-        let stream = WavStream::open(&source, 0.0, Arc::default()).unwrap();
+        let stream = WavStream::open(&source, 0.0).unwrap();
         assert_eq!(stream.collect::<Vec<_>>(), [-0.5, 0.5]);
         assert_eq!(
             source.levels[0].peaks,
@@ -555,7 +554,7 @@ fn rendered_clock_stays_paused_and_eof_can_seek_backward() {
     let mut session = None;
     Session::install(
         &mut session,
-        PreparedAudio::new(WavStream::open(&source, 0.5, Arc::default()).unwrap()),
+        PreparedAudio::new(WavStream::open(&source, 0.5).unwrap()),
         &mixer,
         &Desired::default(),
         &mut retired,
@@ -586,7 +585,7 @@ fn rendered_clock_stays_paused_and_eof_can_seek_backward() {
     assert_eq!(session.as_ref().unwrap().position(), (1.0, true));
     Session::install(
         &mut session,
-        PreparedAudio::new(WavStream::open(&source, 0.25, Arc::default()).unwrap()),
+        PreparedAudio::new(WavStream::open(&source, 0.25).unwrap()),
         &mixer,
         &Desired::default(),
         &mut retired,
@@ -595,6 +594,39 @@ fn rendered_clock_stays_paused_and_eof_can_seek_backward() {
         output.next();
     }
     assert_eq!(session.as_ref().unwrap().position(), (0.25, false));
+}
+
+#[test]
+fn truncated_pcm_reports_a_decoder_error_even_after_a_successful_read() {
+    let fixture = Fixture::new();
+    let source = fixture.source();
+    let mut bytes = std::fs::read(source.audio_path()).unwrap();
+    bytes.truncate(bytes.len() - 4);
+    let mut stream = WavStream::from_reader(&source, std::io::Cursor::new(bytes), 0.0).unwrap();
+    assert!(stream.next().is_some());
+    assert!(stream.error.is_none());
+    stream.by_ref().for_each(drop);
+    assert!(stream.error.take().unwrap().contains("truncated"));
+    assert!(WavStream::open(&source, 0.0).unwrap().error.is_none());
+}
+
+#[test]
+fn frame_times_round_trip_without_rounding_fractional_seeks_up() {
+    use autolight_audio::test_support::AudioFixture;
+    for (rate, frames) in [(8000, 8001), (44100, 44109), (48000, 48005)] {
+        let fixture = AudioFixture::new(rate, 2, frames, |_, _| 0.25);
+        let open = |t| WavStream::open(&fixture.source, t).unwrap();
+        let end = fixture.source.duration_seconds();
+        for t in [end, end + 1.0] {
+            let mut stream = open(t);
+            assert_eq!(stream.start_frame as u64, fixture.source.frames);
+            assert_eq!(stream.next(), None);
+        }
+        let rate = f64::from(rate);
+        assert_eq!(open(8001.0 / rate).start_frame, 8001);
+        assert_eq!(open(8000.9 / rate).start_frame, 8000);
+        assert_eq!(open(0.0).start_frame, 0);
+    }
 }
 
 #[test]
@@ -663,7 +695,7 @@ fn callback_remains_nonblocking_while_worker_reader_is_delayed() {
         release: release_rx,
         delay: delay.clone(),
     };
-    let mut wav = WavStream::from_reader(&fixture.source(), reader, 0.0, Arc::default()).unwrap();
+    let mut wav = WavStream::from_reader(&fixture.source(), reader, 0.0).unwrap();
     delay.store(true, std::sync::atomic::Ordering::Relaxed);
     let worker = std::thread::spawn(move || {
         let mut writer = writer;
@@ -688,6 +720,27 @@ fn callback_remains_nonblocking_while_worker_reader_is_delayed() {
     worker.join().unwrap();
     audio.join().unwrap();
     assert_eq!(result.unwrap(), (Some(0.0), 0)); // Starvation emits silence without advancing source time.
+}
+
+#[test]
+fn final_fill_after_a_short_read_still_drains_the_complete_frame() {
+    for channels in [1, 2] {
+        let (mut writer, mut stream) = pcm_buffer(channels, 48000);
+        let frame = [0.75, -0.75];
+        let n = usize::from(channels);
+        // Keep the producer alive so the callback observes EOF without abandonment.
+        let (tx, rx) = std::sync::mpsc::channel();
+        stream.on_short_read = Some(Box::new(move || {
+            writer.fill(&mut frame[..n].iter().copied());
+            tx.send(writer).unwrap();
+        }));
+        for &sample in &frame[..n] {
+            assert_eq!(stream.next(), Some(sample));
+        }
+        let _writer = rx.recv().unwrap();
+        assert_eq!(stream.next(), None);
+        assert_eq!(stream.clock.samples.load(Ordering::Relaxed), n as u64);
+    }
 }
 
 #[test]
@@ -734,7 +787,6 @@ fn slow_preparation_cannot_install_superseded_seeks_or_sources() {
                 Ok(PreparedAudio::new(WavStream::open(
                     old.source.as_ref().unwrap(),
                     old.seconds,
-                    Arc::default(),
                 )?))
             })
         });
@@ -781,7 +833,7 @@ fn missing_or_changed_source_returns_an_error() {
     let fixture = Fixture::new();
     let source = fixture.source();
     std::fs::write(source.audio_path(), b"invalid WAV").unwrap();
-    assert!(WavStream::open(&source, 0.0, Arc::default()).is_err());
+    assert!(WavStream::open(&source, 0.0).is_err());
 }
 
 #[test]
@@ -799,9 +851,9 @@ fn compressed_playback_and_seek_match_the_waveform_pcm_and_keep_it_alive() {
             .samples::<f32>()
             .collect::<Result<Vec<_>, _>>()
             .unwrap();
-        let stream = WavStream::open(&source, 0.0, Arc::default()).unwrap();
+        let stream = WavStream::open(&source, 0.0).unwrap();
         assert_eq!(stream.collect::<Vec<_>>(), expected, "{name}");
-        let stream = WavStream::open(&source, 0.537, Arc::default()).unwrap();
+        let stream = WavStream::open(&source, 0.537).unwrap();
         let frame = (0.537 * f64::from(source.sample_rate)).floor() as usize;
         assert_eq!(stream.start_frame as usize, frame);
         let from = frame * usize::from(source.channels);
@@ -1372,9 +1424,7 @@ fn playback_boundary_comparison() {
             monitor.set_spectrum_enabled(spectrum);
             monitor.set_spectrum_settings(Settings::default());
             let mut settings = EqSettings::default();
-            let mut audio = PreparedAudio::new(
-                WavStream::open(&fixture.source, 0.0, Default::default()).unwrap(),
-            );
+            let mut audio = PreparedAudio::new(WavStream::open(&fixture.source, 0.0).unwrap());
             audio
                 .set_eq(
                     eq.then(|| EqControl {

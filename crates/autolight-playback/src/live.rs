@@ -165,6 +165,7 @@ impl Sender {
     pub fn failed(&self) -> bool {
         self.failure.load(Ordering::Relaxed)
     }
+    #[cfg(test)]
     pub fn pending(&self) -> bool {
         self.pending.is_some()
     }

@@ -413,7 +413,6 @@ impl Drop for Playback {
     }
 }
 
-type AudioError = Arc<Mutex<Option<String>>>;
 #[cfg(test)]
 #[path = "../tests/playback.rs"]
 pub(crate) mod tests;
