@@ -6,15 +6,15 @@
 
 **Changed**
 
-- Findings 2, 5 and 9. Removed the workspace settings macro and seven query mirrors. Diagnostics match one effective settings value. Analyze checks compatibility before side effects and captures event intent from submitted work, with invalid intent preserved on failed demand.
+- Findings 6 and 10. General workers return Outcome directly. Only the stem adapter maps an inference handoff to a successful stage. The model and output menus pass Model and static output IDs and read current settings on activation.
 
 **Verification**
 
-- Locked release tests passed 99 app and 683 GPUI tests, including all gate migrations. A synthetic NaN draft stalled a new test. The regression test uses 101 percent to exercise invalid intent without a non-finite UI value.
+- Locked release GPUI selection passed 18 tests with one ignored probe, including keyboard and pointer activation, handoff, publication and undo.
 
 **Blockers** — None.
 
-**Next batch** — Limit continuation handling to stem separation and use typed menu choices.
+**Next batch** — Unify completed curve data and project serialized producer stamps only at downstream capture.
 
 **Notes for the next agent**
 

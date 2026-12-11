@@ -27,11 +27,17 @@ impl Run {
 }
 impl Workspace {
     /// Shared worker execution and UI-thread completion for every processing policy.
-    pub(crate) fn run_processing<T: Send + Sync + 'static, D: Into<Disposition>>(
+    pub(crate) fn run_processing<T: Send + Sync + 'static>(
         &mut self,
         run: Run,
         work: impl FnOnce() -> T + Send + 'static,
-        complete: impl FnOnce(&mut Self, T, Duration, Option<&mut Window>, &mut Context<Self>) -> D
+        complete: impl FnOnce(
+            &mut Self,
+            T,
+            Duration,
+            Option<&mut Window>,
+            &mut Context<Self>,
+        ) -> Outcome
         + 'static,
         cx: &mut Context<Self>,
     ) {
@@ -65,11 +71,17 @@ impl Workspace {
         };
         self.finish_processing(run, task, complete, cx);
     }
-    pub(crate) fn finish_processing<T: 'static, D: Into<Disposition>>(
+    pub(crate) fn finish_processing<T: 'static>(
         &mut self,
         run: Run,
         task: impl std::future::Future<Output = (T, Duration)> + 'static,
-        complete: impl FnOnce(&mut Self, T, Duration, Option<&mut Window>, &mut Context<Self>) -> D
+        complete: impl FnOnce(
+            &mut Self,
+            T,
+            Duration,
+            Option<&mut Window>,
+            &mut Context<Self>,
+        ) -> Outcome
         + 'static,
         cx: &mut Context<Self>,
     ) {
@@ -84,8 +96,7 @@ impl Workspace {
                     v.finish_diagnostic(run.diagnostic, Outcome::Discarded);
                     return;
                 }
-                let disposition = complete(v, result, elapsed, window, cx).into();
-                let outcome = disposition.outcome();
+                let outcome = complete(v, result, elapsed, window, cx);
                 if (run.queued
                     && (v.jobs.epoch() == epoch
                         || run.id.kind() == crate::layers::LayerKind::FrequencyFilter))

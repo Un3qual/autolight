@@ -167,7 +167,7 @@ fn instrumental_selected_during_inference_is_prepared_without_repeating_inferenc
                     Ok(set.clone()),
                     cx
                 ),
-                crate::processing::jobs::Disposition::Continuing
+                super::Disposition::Continuing
             );
             assert!(v.layers.stems_result(&id).unwrap().output.is_none());
             assert!(Arc::ptr_eq(
@@ -244,7 +244,7 @@ fn stem_mix_handoff_timing(cx: &mut TestAppContext) {
                     cx,
                 );
                 handoffs.push(started.elapsed().as_nanos());
-                assert_eq!(outcome, crate::processing::jobs::Disposition::Continuing);
+                assert_eq!(outcome, super::Disposition::Continuing);
                 set
             })
         });
@@ -824,10 +824,10 @@ impl crate::app::workspace::Workspace {
         cx: &mut gpui_kit::Context<Self>,
     ) -> bool {
         self.finish_stem_separation_disposition(id, input, token, settings, result, cx)
-            .outcome()
+            .stage_outcome()
             == crate::processing::jobs::Outcome::Published
     }
-    pub(crate) fn finish_stem_separation_disposition(
+    fn finish_stem_separation_disposition(
         &mut self,
         id: crate::layers::LayerId,
         input: &crate::processing::inputs::audio::InputSnapshot,
@@ -835,7 +835,7 @@ impl crate::app::workspace::Workspace {
         settings: &Settings,
         result: Result<Arc<StemSet>, String>,
         cx: &mut gpui_kit::Context<Self>,
-    ) -> crate::processing::jobs::Disposition {
+    ) -> super::Disposition {
         use futures::FutureExt;
         let mut request = self
             .stem_operations

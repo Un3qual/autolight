@@ -2,7 +2,7 @@ pub(crate) use autolight_app::processing::jobs::state;
 mod worker;
 use crate::{app::workspace::Workspace, layers::LayerId, processing::inputs::audio::InputSnapshot};
 pub(crate) use autolight_app::processing::jobs::{Completion, Output};
-pub(crate) use autolight_app::processing::jobs::{Disposition, Job, Jobs, Outcome};
+pub(crate) use autolight_app::processing::jobs::{Job, Jobs, Outcome};
 use std::sync::{Arc, atomic::AtomicBool};
 pub(crate) use worker::Run;
 

@@ -479,6 +479,29 @@ fn layer_and_processor_menus_activate_the_focused_choice_with_keyboard(cx: &mut 
         )
     });
 }
+#[gpui_kit::test]
+fn stem_choices_preserve_the_other_setting_and_do_not_start_inference(cx: &mut TestAppContext) {
+    use crate::processing::stem_separation::Model;
+    let (view, cx, _) = setup(cx);
+    let id = cx.update(|w, cx| {
+        view.update(cx, |v, cx| {
+            v.add_child_layer(LayerKind::Stem, LayerId::Audio, w, cx)
+                .unwrap()
+        })
+    });
+    cx.update(|w, cx| w.click("stem-model-button", cx));
+    cx.update(|w, cx| w.click(format!("stem-model-{}", Model::HtDemucs.id()), cx));
+    cx.update(|w, cx| w.click("stem-output-button", cx));
+    focus_choice(cx, "stem-output-instrumental");
+    cx.simulate_keystrokes("enter");
+    view.read_with(cx, |v, _| {
+        let settings = v.layers.stem(id).unwrap();
+        assert_eq!(settings.model, Model::HtDemucs);
+        assert_eq!(settings.stem, "instrumental");
+        assert!(v.job(id).unwrap().token().is_none());
+    });
+}
+
 fn focus_choice(cx: &mut gpui_kit::VisualTestContext, id: &'static str) {
     cx.update(|window, cx| {
         for _ in 0..48 {

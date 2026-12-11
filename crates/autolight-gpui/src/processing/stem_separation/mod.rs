@@ -4,6 +4,7 @@ use crate::{
     app::workspace::Workspace,
     layers::LayerId,
     processing::inputs::audio::{InputSnapshot, StemMetadata},
+    processing::jobs::Outcome,
 };
 use gpui_kit::Context;
 use std::sync::{Arc, atomic::AtomicBool};
@@ -11,6 +12,22 @@ use std::sync::{Arc, atomic::AtomicBool};
 #[cfg(test)]
 #[path = "../../tests/processing/stem_separation.rs"]
 mod tests;
+
+#[derive(Debug, PartialEq, Eq)]
+enum Disposition {
+    Finished(Outcome),
+    Continuing,
+}
+
+impl Disposition {
+    // An accepted inference closes its span. The mix keeps the lease and publishes audio later.
+    fn stage_outcome(self) -> Outcome {
+        match self {
+            Self::Finished(outcome) => outcome,
+            Self::Continuing => Outcome::Published,
+        }
+    }
+}
 
 impl Workspace {
     pub(crate) fn set_stem_settings(
@@ -129,7 +146,7 @@ impl Workspace {
             let completed = crate::diagnostics::capture::Span::measure(diagnostic.as_ref(), || {
                 self.complete_stem_separation(id, &input, &token, &settings, Ok(set.clone()), cx)
             });
-            self.finish_diagnostic(diagnostic, completed.outcome());
+            self.finish_diagnostic(diagnostic, completed.stage_outcome());
             return;
         }
         let run = crate::processing::jobs::Run::new(id, token.clone(), diagnostic.clone());
@@ -146,6 +163,7 @@ impl Workspace {
                              _: Option<&mut gpui_kit::Window>,
                              cx: &mut Context<Self>| {
             v.complete_stem_separation(id, &input, &token, &settings, result, cx)
+                .stage_outcome()
         };
         self.follow_progress(id, request.progress().clone(), false, cx);
         let (notify, cancelled) = futures::channel::oneshot::channel();
@@ -226,13 +244,14 @@ impl Workspace {
                     mixed.map(|_| set)
                 };
                 v.complete_stem_separation(id, &input, &token, &settings, result, cx)
+                    .stage_outcome()
             },
             cx,
         );
         cx.notify();
     }
 
-    pub(crate) fn complete_stem_separation(
+    fn complete_stem_separation(
         &mut self,
         id: LayerId,
         input: &InputSnapshot,
@@ -240,15 +259,15 @@ impl Workspace {
         settings: &Settings,
         result: Result<CompletedOperation, String>,
         cx: &mut Context<Self>,
-    ) -> crate::processing::jobs::Disposition {
+    ) -> Disposition {
         let Some(current_settings) = self.layers.stem(id) else {
-            return crate::processing::jobs::Outcome::Discarded.into();
+            return Disposition::Finished(Outcome::Discarded);
         };
         let Some(_state) = self.layers.stems_result(&id) else {
-            return crate::processing::jobs::Outcome::Discarded.into();
+            return Disposition::Finished(Outcome::Discarded);
         };
         let Some(completion) = self.check_completion(id, input, token) else {
-            return crate::processing::jobs::Outcome::Discarded.into();
+            return Disposition::Finished(Outcome::Discarded);
         };
         // Removed/restored/reconfigured layers and stale parent results never publish.
         let accepted = !token.load(std::sync::atomic::Ordering::Relaxed)
@@ -276,7 +295,7 @@ impl Workspace {
             let run = crate::processing::jobs::Run::new(id, token.clone(), diagnostic);
             self.jobs.get_mut(&id).unwrap().continue_stem();
             self.start_stem_mix(run, input.clone(), settings, set.clone(), trace, cx);
-            return crate::processing::jobs::Disposition::Continuing;
+            return Disposition::Continuing;
         }
         let completed = result.as_ref().ok().cloned();
         let result = if accepted {
@@ -304,7 +323,7 @@ impl Workspace {
         };
         let outcome = self.complete_audio(completion, result, completed, cx);
         let restart = self.jobs.get_mut(&id).unwrap().take_rerun();
-        if outcome == crate::processing::jobs::Outcome::Published
+        if outcome == Outcome::Published
             && let Some(runtime) = self
                 .layers
                 .stems_result(&id)
@@ -322,6 +341,6 @@ impl Workspace {
             self.request_stem_separation(id, cx);
         }
         cx.notify();
-        outcome.into()
+        Disposition::Finished(outcome)
     }
 }
