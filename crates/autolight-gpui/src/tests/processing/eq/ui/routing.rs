@@ -2,11 +2,10 @@ use super::*;
 
 #[gpui_kit::test]
 fn frequency_filter_ui_audition_replacement_and_stale_child(cx: &mut TestAppContext) {
-    use crate::tests::support::Gate;
-    use crate::tests::support::Wait;
+    use crate::tests::support::gate_pair;
     let (view, cx, _) = setup(cx);
     let (_dir, id) = add(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     let energy = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             v.add_child_layer(LayerKind::Energy, id, w, cx).unwrap()
@@ -17,7 +16,7 @@ fn frequency_filter_ui_audition_replacement_and_stale_child(cx: &mut TestAppCont
         v.playback.seek(0.25);
         v.playback.set_playing(true);
         let desired = v.playback.desired();
-        v.jobs.get_mut(&id).unwrap().gate = Some(Box::pin(Wait(gate.clone())));
+        v.jobs.get_mut(&id).unwrap().gate = Some(wait);
         v.request_frequency_filter(id, eq_settings(&[(BandKind::LowPass, 2_000_000)]), true, cx)
             .unwrap();
         (desired.source_revision, desired.source.unwrap())
@@ -29,7 +28,7 @@ fn frequency_filter_ui_audition_replacement_and_stale_child(cx: &mut TestAppCont
         assert!(!Arc::ptr_eq(&v.audio_source(id).unwrap().source, &source));
         assert!(v.analysis_source(energy).is_err());
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         let d = v.playback.desired();
@@ -79,16 +78,15 @@ fn frequency_filter_ui_audition_replacement_and_stale_child(cx: &mut TestAppCont
 }
 #[gpui_kit::test]
 fn frequency_filter_ui_fast_and_slow_progress(cx: &mut TestAppContext) {
-    use crate::tests::support::Gate;
-    use crate::tests::support::Wait;
+    use crate::tests::support::gate_pair;
     let (view, cx, _) = setup(cx);
     let (_dir, id) = add(&view, cx);
     cx.executor().advance_clock(Duration::from_millis(160));
     cx.run_until_parked();
     view.read_with(cx, |v, _| assert!(!v.processing_visible(id)));
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     view.update(cx, |v, cx| {
-        v.jobs.get_mut(&id).unwrap().gate = Some(Box::pin(Wait(gate.clone())));
+        v.jobs.get_mut(&id).unwrap().gate = Some(wait);
         v.request_frequency_filter(id, eq_settings(&[(BandKind::LowPass, 250_000)]), true, cx)
             .unwrap();
     });
@@ -117,7 +115,7 @@ fn frequency_filter_ui_fast_and_slow_progress(cx: &mut TestAppContext) {
                 .contains("0.0%")
         );
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| assert!(!v.processing_visible(id)));
 }
@@ -240,15 +238,14 @@ fn frequency_filter_ui_nested_hpss_and_frozen_events(cx: &mut TestAppContext) {
 }
 #[gpui_kit::test]
 fn frequency_filter_ui_failed_update_keeps_audition_and_retry(cx: &mut TestAppContext) {
-    use crate::tests::support::Gate;
-    use crate::tests::support::Wait;
+    use crate::tests::support::gate_pair;
     let (view, cx, _) = setup(cx);
     let (_dir, id) = add(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     let revision = view.update(cx, |v, cx| {
         v.listen_to(AudioInput::Layer(id), cx);
         let revision = v.playback.desired().source_revision;
-        v.jobs.get_mut(&id).unwrap().gate = Some(Box::pin(Wait(gate.clone())));
+        v.jobs.get_mut(&id).unwrap().gate = Some(wait);
         v.request_frequency_filter(id, eq_settings(&[(BandKind::HighPass, 40_000)]), true, cx)
             .unwrap();
         revision
@@ -260,7 +257,7 @@ fn frequency_filter_ui_failed_update_keeps_audition_and_retry(cx: &mut TestAppCo
         assert_eq!(v.audition_layer, Some(id));
         assert!(!v.filter_output_is_current(id));
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| v.select_layer(id, w, cx));
@@ -728,8 +725,7 @@ fn eq_ui_handle_drag_sends_live_controls_before_release(cx: &mut TestAppContext)
 
 #[gpui_kit::test]
 fn eq_ui_sibling_listening_keeps_streaming_frames_during_band_edits(cx: &mut TestAppContext) {
-    use crate::tests::support::Gate;
-    use crate::tests::support::Wait;
+    use crate::tests::support::gate_pair;
     let (view, cx, _) = setup(cx);
     let (_dir, eq) = add(&view, cx);
     let harmonic = cx.update(|w, cx| {
@@ -743,8 +739,8 @@ fn eq_ui_sibling_listening_keeps_streaming_frames_during_band_edits(cx: &mut Tes
         })
     });
     cx.run_until_parked();
-    let gate = Arc::new(Gate::default());
-    let next_frame = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
+    let (release_next_frame, wait_next_frame) = gate_pair();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             v.playback = autolight_playback::Playback::offline(
@@ -753,7 +749,7 @@ fn eq_ui_sibling_listening_keeps_streaming_frames_during_band_edits(cx: &mut Tes
             v.listen_to(AudioInput::Layer(harmonic), cx);
             v.playback.seek(0.75);
             v.playback.set_playing(true);
-            v.eq_spectrum_source.gate = Some(Box::pin(Wait(gate.clone())));
+            v.eq_spectrum_source.gate = Some(wait);
             v.select_layer(eq, w, cx);
             v.sync_eq_spectrum_source(cx);
         })
@@ -768,12 +764,12 @@ fn eq_ui_sibling_listening_keeps_streaming_frames_during_band_edits(cx: &mut Tes
             let mut settings = (*v.layers.eq(eq).unwrap()).clone();
             settings.bands[1].frequency_millihz = 350_000;
             v.request_frequency_filter(eq, settings, false, cx).unwrap();
-            v.eq_spectrum_source.gate = Some(Box::pin(Wait(next_frame.clone())));
+            v.eq_spectrum_source.gate = Some(wait_next_frame);
         });
         w.render_frame(cx);
     });
     cx.run_until_parked();
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, cx| {
         let (pre, post) = v.eq_spectrum_pair(eq, cx);
@@ -781,5 +777,5 @@ fn eq_ui_sibling_listening_keeps_streaming_frames_during_band_edits(cx: &mut Tes
         assert_eq!(v.audition, AudioInput::Layer(harmonic));
         assert!(v.jobs.pending_eq(eq).is_some_and(|(_, ready)| !ready));
     });
-    next_frame.release();
+    release_next_frame();
 }

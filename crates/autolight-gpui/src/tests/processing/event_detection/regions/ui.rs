@@ -581,18 +581,17 @@ fn regions_ui_pending_and_row_geometry(cx: &mut TestAppContext) {
 }
 
 fn cancelled_settings(cx: &mut TestAppContext, running: bool) {
-    use crate::tests::support::Gate;
-    use crate::tests::support::Wait;
+    use crate::tests::support::gate_pair;
     let (view, cx, _) = setup(cx);
     let id = add_regions(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     let old = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             v.select_event_at(id, 3.0 * v.viewport.pixels_per_second, w, cx);
             v.accept_event(w, cx);
             let old = v.layers.active_cues().unwrap().items()[0].clone();
             v.select_layer(id, w, cx);
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             if running {
                 v.set_region_mode(id, RegionMode::Below, w, cx);
             } else {
@@ -603,7 +602,7 @@ fn cancelled_settings(cx: &mut TestAppContext, running: bool) {
             old
         })
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {

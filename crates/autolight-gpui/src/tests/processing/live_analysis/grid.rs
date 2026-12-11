@@ -14,12 +14,12 @@ fn live_settings_grid_replacement_uses_latest_grid_and_one_worker(cx: &mut TestA
         })
     });
     cx.run_until_parked();
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|_, cx| {
         view.update(cx, |v, cx| {
             v.grid_visible = true;
             v.layers.energy_mut(LayerId::Energy).unwrap().aggregation = methods::Aggregation::Beat;
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             v.queue_live_update(LayerId::Energy, true, cx).unwrap();
         })
     });
@@ -29,7 +29,7 @@ fn live_settings_grid_replacement_uses_latest_grid_and_one_worker(cx: &mut TestA
     });
     cx.update(|w, cx| view.update(cx, |v, cx| v.set_grid(100.0, 0.0, w, cx).unwrap()));
     assert!(token.load(Ordering::Relaxed));
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert_eq!(v.layers.energy_result(&LayerId::Energy).unwrap().run, 2);
@@ -185,12 +185,12 @@ fn grid_visibility_keeps_full_and_live_energy_scans_current(cx: &mut TestAppCont
                 .is_some()
         );
     });
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     let token = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             v.grid_visible = true;
             v.set_numeric_value(LayerId::Energy, "smoothing", 0.4, cx);
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             v.queue_live_update(LayerId::Energy, true, cx).unwrap();
             let token = v
                 .jobs
@@ -204,7 +204,7 @@ fn grid_visibility_keeps_full_and_live_energy_scans_current(cx: &mut TestAppCont
         })
     });
     assert!(!token.load(Ordering::Relaxed));
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert!(!v.grid_visible);

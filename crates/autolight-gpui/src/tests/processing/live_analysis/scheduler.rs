@@ -40,10 +40,10 @@ fn history_ui_undo_retires_live_completions_without_reprocessing_children(cx: &m
                 }),
         )
     });
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             change(v, LayerId::Events, 90.0, true, w, cx);
         })
     });
@@ -58,7 +58,7 @@ fn history_ui_undo_retires_live_completions_without_reprocessing_children(cx: &m
     });
     cx.update(|w, cx| view.update(cx, |v, cx| v.undo_cue(&UndoCue, w, cx)));
     assert!(token.load(Ordering::Relaxed));
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, cx| {
         assert_eq!(v.numeric_value(LayerId::Events, "sensitivity", cx), 50.0);
@@ -146,10 +146,10 @@ fn history_ui_undo_retires_debounce_timer_before_a_new_edit(cx: &mut TestAppCont
 fn live_settings_cancellation(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
     prepare(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             change(v, LayerId::Events, 20.0, true, w, cx);
         })
     });
@@ -160,7 +160,7 @@ fn live_settings_cancellation(cx: &mut TestAppContext) {
         })
     });
     cx.update(|_, cx| view.update(cx, |v, cx| v.cancel_curve_events(v.layers.selected, cx)));
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert_eq!(v.layers.events_result(&LayerId::Events).unwrap().run, 1);
@@ -190,10 +190,10 @@ fn live_settings_cancellation(cx: &mut TestAppContext) {
 fn live_settings_parent_replacement_and_removal_retire_queued_work(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
     prepare(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             change(v, LayerId::Events, 90.0, true, w, cx);
         })
     });
@@ -205,7 +205,7 @@ fn live_settings_parent_replacement_and_removal_retire_queued_work(cx: &mut Test
             Arc::new(Strength::new(vec![0.0; 2000], 0.05, 100.0).unwrap()),
         )
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert_eq!(v.layers.events_result(&LayerId::Events).unwrap().run, 1);
@@ -227,10 +227,10 @@ fn live_settings_parent_replacement_and_removal_retire_queued_work(cx: &mut Test
 fn live_settings_import_retirement_keeps_the_new_source(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
     prepare(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             change(v, LayerId::Events, 90.0, true, w, cx);
         })
     });
@@ -244,7 +244,7 @@ fn live_settings_import_retirement_keeps_the_new_source(cx: &mut TestAppContext)
             cx,
         );
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert!(
@@ -634,10 +634,10 @@ fn equivalent_release_reuses_results_but_explicit_analysis_reruns(cx: &mut TestA
 fn equivalent_release_keeps_uncancelled_active_worker(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
     prepare(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|_w, cx| {
         view.update(cx, |v, cx| {
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             v.set_numeric_value(LayerId::Events, "sensitivity", 70.0, cx);
             v.queue_live_update(LayerId::Events, false, cx).unwrap();
         })
@@ -664,7 +664,7 @@ fn equivalent_release_keeps_uncancelled_active_worker(cx: &mut TestAppContext) {
                 .is_none()
         );
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert_eq!(v.layers.events_result(&LayerId::Events).unwrap().run, 2)
@@ -706,10 +706,10 @@ fn equivalent_pending_release_promotes_readiness_without_a_new_generation(cx: &m
 fn returning_to_applied_settings_replaces_an_obsolete_active_request(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
     prepare(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|_w, cx| {
         view.update(cx, |v, cx| {
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             v.set_numeric_value(LayerId::Events, "sensitivity", 70.0, cx);
             v.queue_live_update(LayerId::Events, true, cx).unwrap();
         })
@@ -733,7 +733,7 @@ fn returning_to_applied_settings_replaces_an_obsolete_active_request(cx: &mut Te
             );
         })
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert_eq!(v.layers.events_result(&LayerId::Events).unwrap().run, 2);

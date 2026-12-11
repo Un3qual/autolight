@@ -5,7 +5,7 @@ use crate::{
         BeatGroup, DetectedEvents, DetectorKind, DetectorSettings, EventAnalysis, EventKind,
         EventSource,
     },
-    tests::support::{Gate, Wait, setup},
+    tests::support::{gate_pair, setup},
 };
 use autolight_analysis::{beat_grid::BeatGrid, signal_curve::SignalCurve};
 use gpui_kit::{
@@ -19,11 +19,11 @@ fn grid_visibility_preserves_inflight_beat_filter_and_nested_results(cx: &mut Te
     let (view, cx, _) = setup(cx);
     let (_dir, _, first, last) = fixture(&view, cx, false);
     cx.run_until_parked();
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     let (token, run) = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             v.select_layer(first, w, cx);
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             v.analyze_selected_events(cx);
 
             (
@@ -35,7 +35,7 @@ fn grid_visibility_preserves_inflight_beat_filter_and_nested_results(cx: &mut Te
     cx.run_until_parked();
     cx.update(|w, cx| w.click("grid-toggle", cx));
     assert!(!token.load(std::sync::atomic::Ordering::Relaxed));
-    gate.release();
+    release();
     cx.run_until_parked();
     let outputs = view.read_with(cx, |v, _| {
         assert!(!v.grid_visible);
@@ -493,9 +493,9 @@ fn beat_filter_ui_point_selection_pending_and_heard_activity(cx: &mut TestAppCon
             }
         })
     });
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     view.update(cx, |v, cx| {
-        v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+        v.jobs.gate = Some(wait);
         v.analyze_selected_events(cx);
         assert!(v.event_selection().is_none());
     });
@@ -529,7 +529,7 @@ fn beat_filter_ui_point_selection_pending_and_heard_activity(cx: &mut TestAppCon
             assert!(v.layers.active_cues().unwrap().items().is_empty());
         });
     });
-    gate.release();
+    release();
     cx.run_until_parked();
 }
 #[gpui_kit::test]

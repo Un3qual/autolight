@@ -49,16 +49,16 @@ fn section_reanalysis_requirement_survives_inspector_remount(cx: &mut TestAppCon
 fn live_section_selection_reuses_scores_and_only_publishes_latest_intent(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
     let original = prepare_sections(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             change_sections(v, 30.0, w, cx);
         })
     });
     cx.run_until_parked();
     cx.update(|w, cx| view.update(cx, |v, cx| change_sections(v, 90.0, w, cx)));
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         let current = v
@@ -95,10 +95,10 @@ fn cached_section_hits_cannot_publish_after_cancel_source_change_or_undo(cx: &mu
     for action in ["cancel", "source", "undo"] {
         let (view, cx, _) = setup(cx);
         let original = prepare_sections(&view, cx);
-        let gate = Arc::new(Gate::default());
+        let (release, wait) = gate_pair();
         cx.update(|w, cx| {
             view.update(cx, |v, cx| {
-                v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+                v.jobs.gate = Some(wait);
                 change_sections(v, 90.0, w, cx);
             })
         });
@@ -114,7 +114,7 @@ fn cached_section_hits_cannot_publish_after_cancel_source_change_or_undo(cx: &mu
                 _ => v.undo_cue(&crate::app::workspace::UndoCue, w, cx),
             })
         });
-        gate.release();
+        release();
         cx.run_until_parked();
         view.read_with(cx, |v, _| {
             assert!(

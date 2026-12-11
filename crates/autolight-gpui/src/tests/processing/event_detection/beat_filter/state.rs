@@ -3,7 +3,7 @@ use crate::{
     processing::event_detection::{
         BeatFilterSettings, BeatGroup, CrossingSettings, DetectorKind, DetectorSettings,
     },
-    tests::support::{Gate, Wait, import_tone, setup},
+    tests::support::{gate_pair, import_tone, setup},
 };
 use autolight_analysis::signal_curve::SignalCurve;
 use gpui_kit::TestAppContext;
@@ -100,7 +100,7 @@ fn beat_filter_state_first_publication_and_nested_source(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn beat_filter_state_pending_copies_are_independent(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     let (parent, child) = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             publish(v);
@@ -117,7 +117,7 @@ fn beat_filter_state_pending_copies_are_independent(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let (copy, copy_child) = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             v.layers.detector_mut(child).unwrap().beat_group = BeatGroup::Bar;
             v.request_event_filter(
                 child,
@@ -134,7 +134,7 @@ fn beat_filter_state_pending_copies_are_independent(cx: &mut TestAppContext) {
         })
     });
     cx.run_until_parked();
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         let o = v
@@ -183,9 +183,9 @@ fn beat_filter_state_mode_switch_rebuilds_chain_and_rejects_pending_output(
         })
     });
     cx.run_until_parked();
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     view.update(cx, |v, cx| {
-        v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+        v.jobs.gate = Some(wait);
         v.request_event_filter(nested, Default::default(), cx)
             .unwrap();
         v.set_event_detector(parent, DetectorKind::Crossings, cx);
@@ -193,7 +193,7 @@ fn beat_filter_state_mode_switch_rebuilds_chain_and_rejects_pending_output(
         assert!(v.layers.events_result(&nested).unwrap().output.is_none());
         assert!(v.event_selection().is_none());
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         for id in [child, nested] {
@@ -252,15 +252,15 @@ fn beat_filter_state_cancel_restores_only_current_inputs(cx: &mut TestAppContext
     });
     cx.run_until_parked();
     view.read_with(cx, |v, _| assert!(!v.input_stale(child)));
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     view.update(cx, |v, cx| {
-        v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+        v.jobs.gate = Some(wait);
         let settings = v.detector_settings(parent).unwrap();
         v.request_curve_events(parent, settings, cx).unwrap();
         assert!(v.layers.events_result(&child).unwrap().output.is_none());
         v.cancel_curve_events(parent, cx);
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| assert!(!v.input_stale(child)));
 }
@@ -345,7 +345,7 @@ fn beat_filter_state_energy_cancel_and_grid_restore(cx: &mut TestAppContext) {
         })
     });
     cx.run_until_parked();
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             let original = v.grid;
@@ -355,7 +355,7 @@ fn beat_filter_state_energy_cancel_and_grid_restore(cx: &mut TestAppContext) {
             ));
             v.cancel_grid_drag(cx);
             v.select_layer(LayerId::Energy, w, cx);
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             v.set_numeric_value(LayerId::Energy, "smoothing", 2.0, cx);
             v.queue_live_update(LayerId::Energy, true, cx).unwrap();
             v.cancel_energy(LayerId::Energy, cx);
@@ -374,7 +374,7 @@ fn beat_filter_state_energy_cancel_and_grid_restore(cx: &mut TestAppContext) {
             );
         })
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| assert!(v.input_stale(child)));
     view.update(cx, |v, cx| {
@@ -396,16 +396,16 @@ fn beat_filter_state_cancel_rejects_changed_grid(cx: &mut TestAppContext) {
         })
     });
     cx.run_until_parked();
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             v.set_grid(130.0, 0.01, w, cx).unwrap();
             v.cancel_curve_events(child, cx);
             assert!(v.layers.events_result(&child).unwrap().output.is_none());
         })
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert!(v.layers.events_result(&child).unwrap().output.is_none())

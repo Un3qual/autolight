@@ -2,7 +2,7 @@ use crate::{
     app::workspace::Workspace,
     layers::{LayerId, LayerKind},
     processing::event_detection::{EventSource, RegionFilterMode, RegionMode},
-    tests::support::{Gate, Wait, install_region_steps, install_strength_scene, setup},
+    tests::support::{gate_pair, install_region_steps, install_strength_scene, setup},
 };
 use autolight_analysis::signal_curve::SignalCurve;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
@@ -180,9 +180,9 @@ fn region_filter_state_source_switch_rejects_pending_and_empty_ready_is_valid(
         })
     });
     cx.run_until_parked();
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     view.update(cx, |v, cx| {
-        v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+        v.jobs.gate = Some(wait);
         v.set_region_filter_mode(filter, RegionFilterMode::Outside, cx);
     });
     cx.run_until_parked();
@@ -190,7 +190,7 @@ fn region_filter_state_source_switch_rejects_pending_and_empty_ready_is_valid(
         v.set_region_filter_source(filter, Some(empty), cx);
         v.set_region_filter_mode(filter, RegionFilterMode::Inside, cx);
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| assert!(times(v, filter).is_empty()));
     view.update(cx, |v, cx| {
@@ -267,9 +267,9 @@ fn region_filter_state_region_ancestor_invalidation_clears_external_dependents(
 ) {
     let (view, cx, _) = setup(cx);
     let (_, regions, filter) = fixture(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     view.update(cx, |v, cx| {
-        v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+        v.jobs.gate = Some(wait);
         v.set_region_filter_mode(filter, RegionFilterMode::Outside, cx);
     });
     cx.run_until_parked();
@@ -278,7 +278,7 @@ fn region_filter_state_region_ancestor_invalidation_clears_external_dependents(
         assert!(v.layers.events_result(&filter).unwrap().output.is_none());
         assert!(v.region_snapshot(filter).is_err());
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert!(v.layers.events_result(&filter).unwrap().output.is_none())
@@ -495,12 +495,12 @@ fn region_filter_state_controls_select_named_regions_and_mode(cx: &mut TestAppCo
 fn region_filter_state_redo_resumes_first_pending_filter_publication(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
     let (_, regions, filter) = fixture(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             v.set_region_filter_source(filter, None, cx);
             v.record_history(cx);
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             v.set_region_filter_source(filter, Some(regions), cx);
             assert!(v.layers.events_result(&filter).unwrap().output.is_none());
             v.record_history(cx);
@@ -508,7 +508,7 @@ fn region_filter_state_redo_resumes_first_pending_filter_publication(cx: &mut Te
             assert_eq!(v.layers.detector(filter).unwrap().region_source, None);
         })
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
@@ -523,12 +523,12 @@ fn region_filter_state_redo_resumes_first_pending_filter_publication(cx: &mut Te
 fn region_filter_state_redo_resumes_pending_regions_input(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
     let (_, _, filter) = fixture(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     let pending = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             v.set_region_filter_source(filter, None, cx);
             v.record_history(cx);
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             let pending = v
                 .add_child_layer(LayerKind::Regions, LayerId::Energy, w, cx)
                 .unwrap();
@@ -539,7 +539,7 @@ fn region_filter_state_redo_resumes_pending_regions_input(cx: &mut TestAppContex
             pending
         })
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
@@ -569,10 +569,10 @@ fn region_filter_state_duplicate_branch_with_pending_regions_uses_copied_inputs(
 ) {
     let (view, cx, _) = setup(cx);
     let (_, regions, filter) = fixture(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     let (copied_regions, copied_filter) = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             v.set_region_mode(regions, RegionMode::Below, w, cx);
             assert!(v.layers.events_result(&filter).unwrap().output.is_none());
             let original = v.layers.subtree_ids(LayerId::Audio);
@@ -592,7 +592,7 @@ fn region_filter_state_duplicate_branch_with_pending_regions_uses_copied_inputs(
             copied_regions
         );
     });
-    gate.release();
+    release();
     cx.run_until_parked();
 }
 

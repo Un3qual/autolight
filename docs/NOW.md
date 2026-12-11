@@ -6,15 +6,15 @@
 
 **Changed**
 
-- Findings 1, 8 and 12. Jobs require a layer kind and active leases require a captured origin. Replaced the parallel task model with real checked publication, duplication, selection, removal and import tests. Completed values publish directly, and stem results expose only read accessors.
+- Finding 3. Migrated all 57 gates to independent release closures and owned wait futures. A forgotten release fails the waiter, while a retired receiver can be released harmlessly.
 
 **Verification**
 
-- Locked release suites passed 99 app and 680 GPUI tests with 31 ignored. The workspace all-target, all-feature check passed.
+- Locked GPUI all-target, all-feature check passed including the early release and dropped sender tests. Execution follows in the GPUI release suite.
 
 **Blockers** — None.
 
-**Next batch** — Replace test-only manual wakeup logic with independent one-shot signals.
+**Next batch** — Use document queries directly and simplify detector submission and snapshot formatting.
 
 **Notes for the next agent**
 

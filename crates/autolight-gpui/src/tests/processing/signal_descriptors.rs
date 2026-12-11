@@ -40,7 +40,7 @@ use crate::{
         event_detection::{DetectorKind, DetectorSettings},
         signal_descriptors::{Basis, Settings},
     },
-    tests::support::{Gate, Wait, install_strength_scene},
+    tests::support::{gate_pair, install_strength_scene},
 };
 use autolight_analysis::signal_curve::SignalCurve;
 use gpui_kit::{Entity, VisualTestContext, test::TestWindowExt};
@@ -337,10 +337,10 @@ fn descriptor_history_duplicate_remove_and_typed_provenance_preserve_inputs(
 fn descriptor_pending_work_cannot_publish_after_upstream_change_or_import(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
     let id = density_fixture(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|_w, cx| {
         view.update(cx, |v, cx| {
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             v.set_numeric_value(id, "ceiling", 4.0, cx);
             v.queue_live_update(id, true, cx).unwrap();
             assert!(
@@ -355,7 +355,7 @@ fn descriptor_pending_work_cannot_publish_after_upstream_change_or_import(cx: &m
                 .set_original(9, crate::tests::support::readable_source());
         })
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert!(v.layers.descriptors_result(&id).unwrap().output.is_none());
@@ -560,12 +560,12 @@ fn descriptor_curve_stays_visible_during_its_own_pending_and_cancelled_updates(
 ) {
     let (view, cx, _) = setup(cx);
     let id = density_fixture(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             v.select_layer(id, w, cx);
             v.show_added_layer(id);
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             v.set_numeric_value(id, "ceiling", 4.0, cx);
             v.queue_live_update(id, true, cx).unwrap();
         })
@@ -592,7 +592,7 @@ fn descriptor_curve_stays_visible_during_its_own_pending_and_cancelled_updates(
             )
         });
     }
-    gate.release();
+    release();
     cx.run_until_parked();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {

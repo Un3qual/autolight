@@ -143,10 +143,10 @@ fn cancelled_preparation_cannot_replace_the_completed_cache(cx: &mut TestAppCont
             .clone()
             .unwrap()
     });
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             v.set_event_detector(LayerId::Events, DetectorKind::Peaks, cx);
             v.queue_live_update(LayerId::Events, true, cx).unwrap();
             v.cancel_live_update(LayerId::Events);
@@ -162,7 +162,7 @@ fn cancelled_preparation_cannot_replace_the_completed_cache(cx: &mut TestAppCont
             v.focus.focus(w, cx);
         })
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert!(

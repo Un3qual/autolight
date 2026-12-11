@@ -20,7 +20,7 @@ pub(crate) use events_ui::{
     assert_cue_clipboard, assert_event_row_geometry, assert_nested_event_clipboard,
     assert_pending_event_row, duplicate_then_edit_original,
 };
-pub(crate) use gate::{Gate, Wait};
+pub(crate) use gate::gate_pair;
 pub(crate) use nested_audio::pair;
 pub(crate) use workspace::{metadata_source, readable_source, setup, setup_with_preferences};
 

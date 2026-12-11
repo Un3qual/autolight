@@ -5,7 +5,7 @@ use crate::{
         event_detection::{DetectorKind, DetectorSettings, PeakSettings},
         inputs::curves::CurveProducerSettings,
     },
-    tests::support::{Gate, Wait, import_tone, install_energy_scene, setup},
+    tests::support::{gate_pair, import_tone, install_energy_scene, setup},
 };
 use autolight_analysis::signal_curve::SignalCurve;
 use gpui_kit::TestAppContext;
@@ -146,14 +146,14 @@ fn curve_events_state_latest_request_keeps_one_worker_and_instance_isolation(
     cx: &mut TestAppContext,
 ) {
     let (view, cx, _) = setup(cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     let (id, curve) = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             import_tone(v);
             let curve =
                 Arc::new(SignalCurve::new(vec![0.0, 0.8, 0.0, 0.6, 0.0], 0.2, 1.0).unwrap());
             crate::tests::support::install_strength_scene(v, LayerId::OnsetStrength, curve.clone());
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             (
                 v.add_child_layer(LayerKind::Events, LayerId::OnsetStrength, w, cx)
                     .unwrap(),
@@ -197,7 +197,7 @@ fn curve_events_state_latest_request_keeps_one_worker_and_instance_isolation(
         })
     });
     cx.run_until_parked();
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         let latest = v
@@ -242,8 +242,8 @@ fn curve_events_state_latest_request_keeps_one_worker_and_instance_isolation(
 
 fn duplicate_during_settings_update(cx: &mut TestAppContext, flush: bool) {
     let (view, cx, _) = setup(cx);
-    let original_gate = Arc::new(Gate::default());
-    let copy_gate = Arc::new(Gate::default());
+    let (release_original_gate, wait_original_gate) = gate_pair();
+    let (release_copy_gate, wait_copy_gate) = gate_pair();
     let (id, curve) = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             import_tone(v);
@@ -275,11 +275,11 @@ fn duplicate_during_settings_update(cx: &mut TestAppContext, flush: bool) {
             }
             let desired = v.detector_settings(id).unwrap();
             if flush {
-                v.jobs.gate = Some(Box::pin(Wait(original_gate.clone())));
+                v.jobs.gate = Some(wait_original_gate);
             }
             v.queue_live_update(id, flush, cx).unwrap();
             assert_eq!(v.jobs.get(&id).unwrap().token().is_some(), flush);
-            v.jobs.gate = Some(Box::pin(Wait(copy_gate.clone())));
+            v.jobs.gate = Some(wait_copy_gate);
             let copy = v.duplicate_layer(id, w, cx).unwrap();
             assert_eq!(v.detector_settings(copy).unwrap(), desired);
             assert!(
@@ -299,7 +299,7 @@ fn duplicate_during_settings_update(cx: &mut TestAppContext, flush: bool) {
     });
     cx.run_until_parked();
     if flush {
-        original_gate.release();
+        release_original_gate();
     } else {
         cx.executor()
             .advance_clock(std::time::Duration::from_millis(90));
@@ -321,7 +321,7 @@ fn duplicate_during_settings_update(cx: &mut TestAppContext, flush: bool) {
             "original completion must not finish the copy"
         );
     });
-    copy_gate.release();
+    release_copy_gate();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         let copied = v
@@ -370,9 +370,9 @@ fn curve_events_state_queued_parent_invalidates_old_worker_before_timer_and_fail
         })
     });
     cx.run_until_parked();
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     view.update(cx, |v, cx| {
-        v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+        v.jobs.gate = Some(wait);
         v.request_curve_events(id, DetectorSettings::default(), cx)
             .unwrap();
     });
@@ -398,7 +398,7 @@ fn curve_events_state_queued_parent_invalidates_old_worker_before_timer_and_fail
             |v, id| v.energy_result_mut(&id),
         );
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert!(v.layers.events_result(&id).unwrap().output.is_none());

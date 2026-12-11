@@ -5,11 +5,11 @@ use crate::layers::LayerId;
 fn live_settings_instance_routing(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
     let parent = prepare(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     let (duplicate, before) = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             let duplicate = v.duplicate_layer(LayerId::Events, w, cx).unwrap();
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             change(v, LayerId::Events, 30.0, true, w, cx);
             (duplicate, (v.playback.desired().revision, v.viewport))
         })
@@ -41,7 +41,7 @@ fn live_settings_instance_routing(cx: &mut TestAppContext) {
         );
         assert_eq!(v.layers.events_result(&LayerId::Events).unwrap().run, 1);
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         let output = v
@@ -231,7 +231,7 @@ fn live_settings_new_onsets_derive_from_current_parent(cx: &mut TestAppContext) 
 #[gpui_kit::test]
 fn live_settings_initial_onsets_analysis_keeps_latest_settings(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             v.sources
@@ -242,7 +242,7 @@ fn live_settings_initial_onsets_analysis_keeps_latest_settings(cx: &mut TestAppC
                 Arc::new(Strength::new(vec![0.0; 2000], 0.05, 100.0).unwrap()),
             );
             v.select_layer(LayerId::Events, w, cx);
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             v.analyze_selected_events(cx);
         })
     });
@@ -253,7 +253,7 @@ fn live_settings_initial_onsets_analysis_keeps_latest_settings(cx: &mut TestAppC
             change(v, LayerId::Events, 90.0, true, w, cx);
         })
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert_eq!(

@@ -4,7 +4,7 @@ use crate::{
         energy_detection::methods::{Band, Method},
         event_detection::{DetectorSettings, RegionMode},
     },
-    tests::support::{Gate, Wait, install_region_steps as publish, setup},
+    tests::support::{gate_pair, install_region_steps as publish, setup},
 };
 use gpui_kit::TestAppContext;
 use std::{sync::Arc, time::Duration};
@@ -110,8 +110,8 @@ fn pending_copy(cx: &mut TestAppContext, parent: bool, flush: bool) {
         })
     });
     cx.run_until_parked();
-    let gate = Arc::new(Gate::default());
-    let copy_gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
+    let (release_copy_gate, wait_copy_gate) = gate_pair();
     let (copy_root, copy, desired) = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             let root = if parent { LayerId::Energy } else { id };
@@ -122,10 +122,10 @@ fn pending_copy(cx: &mut TestAppContext, parent: bool, flush: bool) {
             }
             let desired = v.detector_settings(id).unwrap();
             if flush {
-                v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+                v.jobs.gate = Some(wait);
             }
             v.queue_live_update(root, flush, cx).unwrap();
-            v.jobs.gate = Some(Box::pin(Wait(copy_gate.clone())));
+            v.jobs.gate = Some(wait_copy_gate);
             let copy_root = v.duplicate_layer(root, w, cx).unwrap();
             let copy = v
                 .layers
@@ -152,7 +152,7 @@ fn pending_copy(cx: &mut TestAppContext, parent: bool, flush: bool) {
     });
     cx.run_until_parked();
     if flush {
-        gate.release();
+        release();
     } else {
         cx.executor().advance_clock(Duration::from_millis(90));
     }
@@ -163,7 +163,7 @@ fn pending_copy(cx: &mut TestAppContext, parent: bool, flush: bool) {
             "original completion must not publish its copy"
         )
     });
-    copy_gate.release();
+    release_copy_gate();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         let out = v
@@ -258,10 +258,10 @@ fn regions_state_import_rejects_late_completion(cx: &mut TestAppContext) {
         })
     });
     cx.run_until_parked();
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     let (source, token) = view.update(cx, |v, cx| {
         let source = v.sources.original_source().cloned().unwrap();
-        v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+        v.jobs.gate = Some(wait);
         v.request_curve_events(id, DetectorSettings::Regions(Default::default()), cx)
             .unwrap();
         let token = v.jobs.get(&id).unwrap().token().cloned().unwrap();
@@ -269,7 +269,7 @@ fn regions_state_import_rejects_late_completion(cx: &mut TestAppContext) {
         (source, token)
     });
     cx.run_until_parked();
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert!(token.load(std::sync::atomic::Ordering::Relaxed));

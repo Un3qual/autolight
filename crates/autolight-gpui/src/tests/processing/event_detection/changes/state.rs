@@ -5,7 +5,7 @@ use crate::{
         event_detection::{ChangeSettings, DetectorSettings},
     },
     tests::support::{
-        Gate, Wait, import_tone, install_energy_scene, install_energy_steps as publish,
+        gate_pair, import_tone, install_energy_scene, install_energy_steps as publish,
         install_grid_energy, setup,
     },
 };
@@ -125,17 +125,17 @@ fn pending_copy(cx: &mut TestAppContext, subtree: bool, flush: bool) {
         curve
     });
     cx.run_until_parked();
-    let gate = Arc::new(Gate::default());
-    let copy_gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
+    let (release_copy_gate, wait_copy_gate) = gate_pair();
     let (copy, desired) = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             v.set_numeric_value(LayerId::Changes, "window", 2.5, cx);
             let desired = v.detector_settings(LayerId::Changes).unwrap();
             if flush {
-                v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+                v.jobs.gate = Some(wait);
             }
             v.queue_live_update(LayerId::Changes, flush, cx).unwrap();
-            v.jobs.gate = Some(Box::pin(Wait(copy_gate.clone())));
+            v.jobs.gate = Some(wait_copy_gate);
             let root = v
                 .duplicate_layer(
                     if subtree {
@@ -172,7 +172,7 @@ fn pending_copy(cx: &mut TestAppContext, subtree: bool, flush: bool) {
     });
     cx.run_until_parked();
     if flush {
-        gate.release();
+        release();
     } else {
         cx.executor()
             .advance_clock(std::time::Duration::from_millis(90));
@@ -191,7 +191,7 @@ fn pending_copy(cx: &mut TestAppContext, subtree: bool, flush: bool) {
         );
         assert!(v.layer_processing(copy));
     });
-    copy_gate.release();
+    release_copy_gate();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         let child = v
@@ -227,17 +227,17 @@ fn pending_parent_copy(cx: &mut TestAppContext, flush: bool) {
         v.reconcile_dependents(LayerId::Energy, cx);
     });
     cx.run_until_parked();
-    let gate = Arc::new(Gate::default());
-    let copy_gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
+    let (release_copy_gate, wait_copy_gate) = gate_pair();
     let (copy, child, desired) = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             v.layers.energy_mut(LayerId::Energy).unwrap().method = Method::Envelope;
             let desired = v.energy_config(LayerId::Energy).unwrap();
             if flush {
-                v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+                v.jobs.gate = Some(wait);
             }
             v.queue_live_update(LayerId::Energy, flush, cx).unwrap();
-            v.jobs.gate = Some(Box::pin(Wait(copy_gate.clone())));
+            v.jobs.gate = Some(wait_copy_gate);
             let copy = v.duplicate_layer(LayerId::Energy, w, cx).unwrap();
             let child = v.layers.subtree_ids(copy)[1];
             assert!(
@@ -258,7 +258,7 @@ fn pending_parent_copy(cx: &mut TestAppContext, flush: bool) {
     });
     cx.run_until_parked();
     if flush {
-        gate.release();
+        release();
     } else {
         cx.executor()
             .advance_clock(std::time::Duration::from_millis(90));
@@ -280,7 +280,7 @@ fn pending_parent_copy(cx: &mut TestAppContext, flush: bool) {
             "original completion cannot publish the copy"
         );
     });
-    copy_gate.release();
+    release_copy_gate();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         let original = v
@@ -428,8 +428,8 @@ fn energy_changes_state_queued_method_and_grid_replacement(cx: &mut TestAppConte
     cx.run_until_parked();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
-            let gate = Arc::new(Gate::default());
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            let (release, wait) = gate_pair();
+            v.jobs.gate = Some(wait);
             v.request_curve_events(
                 LayerId::Changes,
                 DetectorSettings::Changes(Default::default()),
@@ -454,7 +454,7 @@ fn energy_changes_state_queued_method_and_grid_replacement(cx: &mut TestAppConte
                     .is_none()
             );
             assert!(v.curve_input(LayerId::Changes).is_err());
-            gate.release();
+            release();
             v.select_layer(LayerId::Energy, w, cx);
             v.grid_visible = true;
             v.grid.bpm = 140.0;
@@ -517,9 +517,9 @@ fn energy_changes_state_failed_cancelled_removed_and_reimported_parent(cx: &mut 
         v.reconcile_dependents(LayerId::Energy, cx);
     });
     cx.run_until_parked();
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     view.update(cx, |v, cx| {
-        v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+        v.jobs.gate = Some(wait);
         v.request_curve_events(
             LayerId::Changes,
             DetectorSettings::Changes(Default::default()),
@@ -563,7 +563,7 @@ fn energy_changes_state_failed_cancelled_removed_and_reimported_parent(cx: &mut 
             );
         })
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert!(
