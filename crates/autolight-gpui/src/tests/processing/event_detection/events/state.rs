@@ -168,7 +168,7 @@ fn curve_events_state_latest_request_keeps_one_worker_and_instance_isolation(
     let copy = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             let copy = v.duplicate_layer(id, w, cx).unwrap();
-            v.request_curve_events(
+            v.set_and_submit_events(
                 id,
                 DetectorSettings::Peaks(PeakSettings {
                     minimum_height: 70.0,
@@ -178,7 +178,7 @@ fn curve_events_state_latest_request_keeps_one_worker_and_instance_isolation(
                 cx,
             )
             .unwrap();
-            v.request_curve_events(
+            v.set_and_submit_events(
                 id,
                 DetectorSettings::Peaks(PeakSettings {
                     minimum_height: 90.0,
@@ -273,7 +273,7 @@ fn duplicate_during_settings_update(cx: &mut TestAppContext, flush: bool) {
             } else {
                 v.set_numeric_value(id, "minimum_height", 90.0, cx);
             }
-            let desired = v.detector_settings(id).unwrap();
+            let desired = v.layers.detector_settings(id).unwrap();
             if flush {
                 v.jobs.gate = Some(wait_original_gate);
             }
@@ -281,7 +281,7 @@ fn duplicate_during_settings_update(cx: &mut TestAppContext, flush: bool) {
             assert_eq!(v.jobs.get(&id).unwrap().token().is_some(), flush);
             v.jobs.gate = Some(wait_copy_gate);
             let copy = v.duplicate_layer(id, w, cx).unwrap();
-            assert_eq!(v.detector_settings(copy).unwrap(), desired);
+            assert_eq!(v.layers.detector_settings(copy).unwrap(), desired);
             assert!(
                 v.layer_processing(copy),
                 "copy must derive its changed settings"
@@ -373,7 +373,7 @@ fn curve_events_state_queued_parent_invalidates_old_worker_before_timer_and_fail
     let (release, wait) = gate_pair();
     view.update(cx, |v, cx| {
         v.jobs.gate = Some(wait);
-        v.request_curve_events(id, DetectorSettings::default(), cx)
+        v.set_and_submit_events(id, DetectorSettings::default(), cx)
             .unwrap();
     });
     cx.run_until_parked();

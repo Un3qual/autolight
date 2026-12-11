@@ -3,12 +3,9 @@ use crate::{app::workspace::Workspace, layers::LayerId};
 use std::sync::Arc;
 mod workspace;
 pub(crate) use autolight_app::processing::graph::{
-    Change, Origin, Recipe, invalidation, reconcile, restore,
+    Change, Origin, invalidation, reconcile, restore,
 };
 impl Workspace {
-    pub(crate) fn computation_recipe(&self, id: LayerId) -> Result<Recipe, String> {
-        self.input_queries().computation_recipe(id)
-    }
     pub(crate) fn computation_origin(&self, id: LayerId) -> Result<Arc<Origin>, String> {
         self.input_queries().computation_origin(id)
     }
@@ -46,9 +43,5 @@ impl Workspace {
     #[cfg(test)]
     pub(crate) fn computation_current(&self, id: LayerId) -> bool {
         self.input_queries().computation_current(id)
-    }
-    /// Checks the captured graph iteratively; shared secondary branches are visited once.
-    pub(crate) fn origin_inputs_current(&self, id: LayerId, origin: &Origin) -> bool {
-        self.input_queries().origin_inputs_current(id, origin)
     }
 }

@@ -445,7 +445,11 @@ fn eq_ui_history_parent_edit_keeps_retained_hpss_audition(cx: &mut TestAppContex
                     v.redo_cue(&RedoCue, w, cx);
                     assert!(v.resolve_source(AudioInput::Layer(harmonic)).is_err());
                     assert!(!v.can_listen_to(harmonic));
-                    assert!(v.audio_from_parent_ref(Some(harmonic)).is_err());
+                    assert!(
+                        v.input_queries()
+                            .audio_from_parent_ref(Some(harmonic))
+                            .is_err()
+                    );
                 } else {
                     v.undo_cue(&UndoCue, w, cx);
                 }

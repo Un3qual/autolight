@@ -507,7 +507,7 @@ fn nested_analysis_beat_jobs_cancel_on_reparent_and_never_use_unready_parent(
                 )
                 .unwrap();
                 assert!(token.load(Ordering::Relaxed));
-                assert!(!v.input_is_current(id, &captured));
+                assert!(!v.input_queries().input_is_current(id, &captured));
             }
         })
     });

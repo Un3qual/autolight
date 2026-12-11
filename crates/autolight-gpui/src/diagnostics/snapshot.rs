@@ -125,17 +125,17 @@ pub(super) fn collect(v: &Workspace, process: process::Reading, _cx: &gpui_kit::
                     )
                 },
             );
-            let settings = v
-                .detector_settings(id)
-                .ok()
-                .map(|s| s.description())
-                .or_else(|| v.descriptor_settings(id).ok().map(|s| s.description()))
-                .or_else(|| v.energy_config(id).ok().map(|s| s.description()))
-                .or_else(|| v.section_settings(id).ok().map(|s| format!("{s:?}")))
-                .or_else(|| v.layers.eq(id).and_then(|s| serde_json::to_string(s).ok()))
-                .or_else(|| v.layers.separation(id).map(|s| format!("{s:?}")))
-                .or_else(|| v.layers.stem(id).map(|s| format!("{s:?}")))
-                .unwrap_or_default();
+            use crate::document::settings::Settings;
+            let settings = match l.settings.effective() {
+                Ok(Settings::Detector(s)) => s.description(),
+                Ok(Settings::Descriptor(s)) => s.description(),
+                Ok(Settings::Energy(s)) => s.description(),
+                Ok(Settings::Sections(s)) => format!("{s:?}"),
+                Ok(Settings::Eq(s)) => serde_json::to_string(&s).unwrap_or_default(),
+                Ok(Settings::Separation(s)) => format!("{s:?}"),
+                Ok(Settings::Stem(s)) => format!("{s:?}"),
+                Ok(Settings::Beat { .. } | Settings::None) | Err(_) => String::new(),
+            };
             let input = if id.kind() == crate::layers::LayerKind::RegionFilter {
                 format!(
                     "{input} · Regions: {}",

@@ -122,7 +122,7 @@ fn fixture(
                 )
                 .unwrap()
             };
-            let settings = v.detector_settings(root).unwrap();
+            let settings = v.layers.detector_settings(root).unwrap();
             v.capture_analysis_intent(root);
 
             let token = v.begin_job(root).unwrap();

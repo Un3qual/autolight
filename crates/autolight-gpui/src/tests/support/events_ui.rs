@@ -9,6 +9,19 @@ use autolight_analysis::signal_curve::SignalCurve;
 use gpui_kit::{Context, Entity, TestAppContext, VisualTestContext, Window, test::TestWindowExt};
 use std::{sync::Arc, time::Duration};
 
+impl Workspace {
+    pub(crate) fn set_and_submit_events(
+        &mut self,
+        id: LayerId,
+        settings: DetectorSettings,
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        *self.layers.detector_mut(id).unwrap() =
+            crate::processing::event_detection::Config::new(settings);
+        self.submit_events(id, cx)
+    }
+}
+
 pub(crate) fn assert_pending_event_row(
     view: &Entity<Workspace>,
     cx: &mut VisualTestContext,
@@ -17,7 +30,7 @@ pub(crate) fn assert_pending_event_row(
 ) {
     view.update(cx, |v, cx| {
         v.jobs.gate = Some(Box::pin(std::future::pending()));
-        v.request_curve_events(id, settings, cx).unwrap();
+        v.set_and_submit_events(id, settings, cx).unwrap();
     });
     cx.run_until_parked();
     cx.executor().advance_clock(Duration::from_millis(150));
@@ -231,7 +244,7 @@ pub(crate) fn duplicate_then_edit_original(
             (copy, slider)
         })
     });
-    let settings = view.read_with(cx, |v, _cx| v.detector_settings(copy).unwrap());
+    let settings = view.read_with(cx, |v, _cx| v.layers.detector_settings(copy).unwrap());
     cx.update(|w, cx| {
         slider.update(cx, |s, cx| {
             s.set_value(value, w, cx);

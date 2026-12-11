@@ -23,7 +23,7 @@ fn applied_settings_follow_the_result_instead_of_newer_document_edits(
         crate::tests::support::install_energy_steps(v);
         let id = LayerId::Energy;
         let previous = v.layers.energy_result(&id).unwrap().output.clone().unwrap();
-        let applied = v.computation_recipe(id).unwrap();
+        let applied = v.input_queries().computation_recipe(id).unwrap();
         assert!(
             v.layers
                 .record(id)
@@ -34,7 +34,7 @@ fn applied_settings_follow_the_result_instead_of_newer_document_edits(
         );
         let token = v.begin_job(id).unwrap();
         v.layers.energy_mut(id).unwrap().smoothing_seconds += 0.1;
-        let newer = v.computation_recipe(id).unwrap();
+        let newer = v.input_queries().computation_recipe(id).unwrap();
         assert!(
             v.publish_result(id, &token, Ok((*previous).clone()), |v, id| v
                 .energy_result_mut(&id))

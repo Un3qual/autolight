@@ -1,7 +1,6 @@
 use crate::{
     app::workspace::Workspace,
     layers::{LayerId, LayerKind},
-    processing::event_detection::BeatFilterSettings,
     tests::support::{gate_pair, import_tone, setup},
 };
 use autolight_analysis::signal_curve::SignalCurve;
@@ -101,7 +100,7 @@ fn loading_indicators_slow_job_reveals_progress_without_a_progress_change(cx: &m
     let (release, wait) = gate_pair();
     view.update(cx, |v, cx| {
         v.jobs.gate = Some(wait);
-        v.request_event_filter(id, Default::default(), cx).unwrap();
+        v.submit_events(id, cx).unwrap();
     });
     cx.run_until_parked();
     cx.executor().advance_clock(Duration::from_millis(100));
@@ -165,7 +164,7 @@ fn loading_indicators_replaced_job_cannot_reveal_new_job_early(cx: &mut TestAppC
     let (release_old, wait_old) = gate_pair();
     view.update(cx, |v, cx| {
         v.jobs.gate = Some(wait_old);
-        v.request_event_filter(id, Default::default(), cx).unwrap();
+        v.submit_events(id, cx).unwrap();
     });
     cx.run_until_parked();
     cx.executor().advance_clock(Duration::from_millis(100));
@@ -173,15 +172,8 @@ fn loading_indicators_replaced_job_cannot_reveal_new_job_early(cx: &mut TestAppC
     let (release_new, wait_new) = gate_pair();
     view.update(cx, |v, cx| {
         v.jobs.gate = Some(wait_new);
-        v.request_event_filter(
-            id,
-            BeatFilterSettings {
-                minimum_strength_percent: 75.0,
-                ..Default::default()
-            },
-            cx,
-        )
-        .unwrap();
+        v.layers.detector_mut(id).unwrap().minimum_strength = 75.0;
+        v.submit_events(id, cx).unwrap();
     });
     release_old();
     cx.run_until_parked();

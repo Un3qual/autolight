@@ -73,13 +73,13 @@ fn regions_ui_attached_menus_and_mode_constraints(cx: &mut TestAppContext) {
     cx.update(|_w, cx| {
         view.update(cx, |v, cx| {
             let _e = v.numeric_controls_for(id).unwrap();
-            let DetectorSettings::Regions(s) = v.detector_settings(id).unwrap() else {
+            let DetectorSettings::Regions(s) = v.layers.detector_settings(id).unwrap() else {
                 panic!()
             };
             assert_eq!((s.mode, s.entry, s.exit), (RegionMode::Below, 50.0, 55.0));
             v.set_numeric_value(id, "entry", 70.0, cx);
             v.queue_live_update(id, true, cx).unwrap();
-            let DetectorSettings::Regions(s) = v.detector_settings(id).unwrap() else {
+            let DetectorSettings::Regions(s) = v.layers.detector_settings(id).unwrap() else {
                 panic!()
             };
             assert_eq!(s.exit, 70.0);
@@ -100,7 +100,7 @@ fn regions_ui_attached_menus_and_mode_constraints(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     view.read_with(cx, |v, _cx| {
-        let DetectorSettings::Regions(s) = v.detector_settings(id).unwrap() else {
+        let DetectorSettings::Regions(s) = v.layers.detector_settings(id).unwrap() else {
             panic!()
         };
         assert_eq!((s.mode, s.entry, s.exit), (RegionMode::Above, 70.0, 70.0));
@@ -497,7 +497,7 @@ fn regions_ui_live_motion_and_captured_id(cx: &mut TestAppContext) {
                     .as_ref()
                     .unwrap()
                     .settings,
-                v.detector_settings(id).unwrap()
+                v.layers.detector_settings(id).unwrap()
             );
             assert_eq!(v.layers.energy_result(&LayerId::Energy).unwrap().run, 1);
         });
@@ -512,7 +512,7 @@ fn regions_ui_live_motion_and_captured_id(cx: &mut TestAppContext) {
     );
     view.read_with(cx, |v, cx| {
         assert_eq!(v.layers.selected, copy);
-        assert_eq!(v.detector_settings(copy).unwrap(), desired);
+        assert_eq!(v.layers.detector_settings(copy).unwrap(), desired);
         assert_eq!(v.numeric_value(id, "entry", cx), 25.0);
     });
 }
@@ -528,7 +528,7 @@ fn regions_ui_pending_and_row_geometry(cx: &mut TestAppContext) {
             v.layers.move_before(copy, Some(id));
             v.select_layer(id, w, cx);
             v.jobs.gate = Some(Box::pin(std::future::pending()));
-            v.request_curve_events(id, DetectorSettings::Regions(Default::default()), cx)
+            v.set_and_submit_events(id, DetectorSettings::Regions(Default::default()), cx)
                 .unwrap();
         })
     });
@@ -642,7 +642,7 @@ fn cancelled_settings(cx: &mut TestAppContext, running: bool) {
                 .as_ref()
                 .unwrap()
                 .settings,
-            v.detector_settings(id).unwrap()
+            v.layers.detector_settings(id).unwrap()
         );
         assert_eq!(v.layers.energy_result(&LayerId::Energy).unwrap().run, 1);
     });

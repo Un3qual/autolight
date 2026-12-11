@@ -119,15 +119,7 @@ fn beat_filter_state_pending_copies_are_independent(cx: &mut TestAppContext) {
         view.update(cx, |v, cx| {
             v.jobs.gate = Some(wait);
             v.layers.detector_mut(child).unwrap().beat_group = BeatGroup::Bar;
-            v.request_event_filter(
-                child,
-                BeatFilterSettings {
-                    group: BeatGroup::Bar,
-                    ..Default::default()
-                },
-                cx,
-            )
-            .unwrap();
+            v.submit_events(child, cx).unwrap();
             let copy = v.duplicate_layer(parent, w, cx).unwrap();
             let copy_child = v.layers.subtree_ids(copy)[1];
             (copy, copy_child)
@@ -186,8 +178,7 @@ fn beat_filter_state_mode_switch_rebuilds_chain_and_rejects_pending_output(
     let (release, wait) = gate_pair();
     view.update(cx, |v, cx| {
         v.jobs.gate = Some(wait);
-        v.request_event_filter(nested, Default::default(), cx)
-            .unwrap();
+        v.submit_events(nested, cx).unwrap();
         v.set_event_detector(parent, DetectorKind::Crossings, cx);
         assert!(v.event_snapshot(v.layers.binding(child).unwrap()).is_err());
         assert!(v.layers.events_result(&nested).unwrap().output.is_none());
@@ -255,8 +246,8 @@ fn beat_filter_state_cancel_restores_only_current_inputs(cx: &mut TestAppContext
     let (release, wait) = gate_pair();
     view.update(cx, |v, cx| {
         v.jobs.gate = Some(wait);
-        let settings = v.detector_settings(parent).unwrap();
-        v.request_curve_events(parent, settings, cx).unwrap();
+        let settings = v.layers.detector_settings(parent).unwrap();
+        v.set_and_submit_events(parent, settings, cx).unwrap();
         assert!(v.layers.events_result(&child).unwrap().output.is_none());
         v.cancel_curve_events(parent, cx);
     });

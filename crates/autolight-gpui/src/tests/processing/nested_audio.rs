@@ -128,7 +128,7 @@ fn nested_audio_ancestor_changes_and_binding_races(cx: &mut TestAppContext) {
                 cx,
             );
             assert!(child_job.load(Ordering::Relaxed));
-            assert!(!v.input_is_current(h, &captured));
+            assert!(!v.input_queries().input_is_current(h, &captured));
             assert!(v.resolve_source(AudioInput::Layer(h)).is_err());
             assert!(Arc::ptr_eq(&v.audio_source(h).unwrap().source, &old.source));
             v.finish_hpss(
@@ -152,7 +152,7 @@ fn nested_audio_ancestor_changes_and_binding_races(cx: &mut TestAppContext) {
                 )
                 .is_err()
             );
-            assert!(v.input_is_current(h, &current));
+            assert!(v.input_queries().input_is_current(h, &current));
             let child_job = v.begin_job(h).unwrap();
             let output = separate(
                 &current.audio.source,
@@ -184,7 +184,7 @@ fn nested_audio_ancestor_changes_and_binding_races(cx: &mut TestAppContext) {
             )
             .unwrap();
             assert_eq!(v.analysis_source(p).unwrap().audio.key, explicit.audio.key);
-            assert!(!v.input_is_current(p, &explicit));
+            assert!(!v.input_queries().input_is_current(p, &explicit));
             assert!(v.analysis_source(h).is_err());
         })
     });

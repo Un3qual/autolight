@@ -87,7 +87,7 @@ fn energy_changes_state_default_and_first_parent_publication(cx: &mut TestAppCon
         );
         assert_eq!(
             child.settings,
-            v.detector_settings(LayerId::Changes).unwrap()
+            v.layers.detector_settings(LayerId::Changes).unwrap()
         );
         assert_eq!(
             child.settings,
@@ -103,11 +103,11 @@ fn energy_changes_state_default_and_first_parent_publication(cx: &mut TestAppCon
     });
     view.update(cx, |v, cx| {
         assert!(
-            v.request_curve_events(LayerId::Changes, DetectorSettings::default(), cx)
+            v.set_and_submit_events(LayerId::Changes, DetectorSettings::default(), cx)
                 .is_err()
         );
         assert!(
-            v.request_curve_events(
+            v.set_and_submit_events(
                 LayerId::Events,
                 DetectorSettings::Changes(Default::default()),
                 cx
@@ -130,7 +130,7 @@ fn pending_copy(cx: &mut TestAppContext, subtree: bool, flush: bool) {
     let (copy, desired) = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             v.set_numeric_value(LayerId::Changes, "window", 2.5, cx);
-            let desired = v.detector_settings(LayerId::Changes).unwrap();
+            let desired = v.layers.detector_settings(LayerId::Changes).unwrap();
             if flush {
                 v.jobs.gate = Some(wait);
             }
@@ -153,7 +153,7 @@ fn pending_copy(cx: &mut TestAppContext, subtree: bool, flush: bool) {
                 root
             };
             assert!(v.layer_processing(copy));
-            assert_eq!(v.detector_settings(copy).unwrap(), desired);
+            assert_eq!(v.layers.detector_settings(copy).unwrap(), desired);
             assert!(
                 v.editors
                     .numeric
@@ -232,7 +232,7 @@ fn pending_parent_copy(cx: &mut TestAppContext, flush: bool) {
     let (copy, child, desired) = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             v.layers.energy_mut(LayerId::Energy).unwrap().method = Method::Envelope;
-            let desired = v.energy_config(LayerId::Energy).unwrap();
+            let desired = v.layers.energy_config(LayerId::Energy).unwrap();
             if flush {
                 v.jobs.gate = Some(wait);
             }
@@ -346,7 +346,7 @@ fn energy_changes_state_hidden_grid_keeps_parent_input_available(cx: &mut TestAp
             "hiding the grid must not invalidate its beat-aggregated curve"
         );
         assert!(
-            v.request_curve_events(
+            v.set_and_submit_events(
                 LayerId::Changes,
                 DetectorSettings::Changes(Default::default()),
                 cx
@@ -383,7 +383,7 @@ fn energy_changes_state_invalid_parent_settings_block_derivation_until_corrected
             );
             assert!(v.curve_input(LayerId::Changes).is_err());
             assert!(
-                v.request_curve_events(
+                v.set_and_submit_events(
                     LayerId::Changes,
                     DetectorSettings::Changes(Default::default()),
                     cx
@@ -430,7 +430,7 @@ fn energy_changes_state_queued_method_and_grid_replacement(cx: &mut TestAppConte
         view.update(cx, |v, cx| {
             let (release, wait) = gate_pair();
             v.jobs.gate = Some(wait);
-            v.request_curve_events(
+            v.set_and_submit_events(
                 LayerId::Changes,
                 DetectorSettings::Changes(Default::default()),
                 cx,
@@ -520,7 +520,7 @@ fn energy_changes_state_failed_cancelled_removed_and_reimported_parent(cx: &mut 
     let (release, wait) = gate_pair();
     view.update(cx, |v, cx| {
         v.jobs.gate = Some(wait);
-        v.request_curve_events(
+        v.set_and_submit_events(
             LayerId::Changes,
             DetectorSettings::Changes(Default::default()),
             cx,

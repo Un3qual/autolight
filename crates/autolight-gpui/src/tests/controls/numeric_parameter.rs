@@ -54,7 +54,7 @@ fn numeric_parameter_pointer_endpoints_stay_inside_analysis_ranges(
                         state.max_value()
                     }
                 );
-                assert!(v.energy_config(LayerId::Energy).is_ok());
+                assert!(v.layers.energy_config(LayerId::Energy).is_ok());
                 assert!(
                     v.numeric_controls_for(LayerId::Energy)
                         .unwrap()

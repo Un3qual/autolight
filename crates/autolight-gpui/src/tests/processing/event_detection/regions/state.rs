@@ -94,7 +94,7 @@ fn regions_state_first_publication_multiple_modes_and_exact_input(cx: &mut TestA
     });
     view.update(cx, |v, cx| {
         assert!(
-            v.request_curve_events(above, DetectorSettings::default(), cx)
+            v.set_and_submit_events(above, DetectorSettings::default(), cx)
                 .is_err()
         )
     });
@@ -120,7 +120,7 @@ fn pending_copy(cx: &mut TestAppContext, parent: bool, flush: bool) {
             } else {
                 v.set_numeric_value(id, "entry", 60.0, cx);
             }
-            let desired = v.detector_settings(id).unwrap();
+            let desired = v.layers.detector_settings(id).unwrap();
             if flush {
                 v.jobs.gate = Some(wait);
             }
@@ -262,7 +262,7 @@ fn regions_state_import_rejects_late_completion(cx: &mut TestAppContext) {
     let (source, token) = view.update(cx, |v, cx| {
         let source = v.sources.original_source().cloned().unwrap();
         v.jobs.gate = Some(wait);
-        v.request_curve_events(id, DetectorSettings::Regions(Default::default()), cx)
+        v.set_and_submit_events(id, DetectorSettings::Regions(Default::default()), cx)
             .unwrap();
         let token = v.jobs.get(&id).unwrap().token().cloned().unwrap();
         v.import_path(source.audio_path().to_path_buf(), cx);

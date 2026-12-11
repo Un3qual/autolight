@@ -87,15 +87,6 @@ impl Workspace {
     ) -> Result<(InputBinding, &Arc<SourceSnapshot>), String> {
         self.input_queries().analysis_source_ref(id)
     }
-    pub(crate) fn audio_from_parent_ref(
-        &self,
-        parent: Option<LayerId>,
-    ) -> Result<&Arc<SourceSnapshot>, String> {
-        self.input_queries().audio_from_parent_ref(parent)
-    }
-    pub fn input_is_current(&self, id: LayerId, input: &InputSnapshot) -> bool {
-        self.input_queries().input_is_current(id, input)
-    }
 }
 impl Workspace {
     #[cfg(test)]

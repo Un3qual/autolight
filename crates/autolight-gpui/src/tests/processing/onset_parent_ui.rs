@@ -91,7 +91,7 @@ fn onset_parent_replacement(cx: &mut TestAppContext) {
             let second = v
                 .add_child_layer(LayerKind::Events, LayerId::OnsetStrength, w, cx)
                 .unwrap();
-            v.request_curve_events(
+            v.set_and_submit_events(
                 LayerId::Events,
                 crate::processing::event_detection::DetectorSettings::AdaptivePeaks(
                     Settings::default(),
@@ -99,7 +99,7 @@ fn onset_parent_replacement(cx: &mut TestAppContext) {
                 cx,
             )
             .unwrap();
-            v.request_curve_events(
+            v.set_and_submit_events(
                 second,
                 crate::processing::event_detection::DetectorSettings::AdaptivePeaks(Settings {
                     sensitivity: 0.0,
@@ -137,7 +137,7 @@ fn onset_parent_replacement(cx: &mut TestAppContext) {
         );
     });
     view.update(cx, |v, cx| {
-        v.request_curve_events(
+        v.set_and_submit_events(
             LayerId::Events,
             crate::processing::event_detection::DetectorSettings::AdaptivePeaks(Settings::default()),
             cx,

@@ -208,7 +208,7 @@ fn energy_changes_ui_live_sliders_before_release_and_captured_id(cx: &mut TestAp
                 .as_ref()
                 .unwrap();
             assert!(v.layers.events_result(&id).unwrap().run > before_run);
-            assert_eq!(output.settings, v.detector_settings(id).unwrap());
+            assert_eq!(output.settings, v.layers.detector_settings(id).unwrap());
             assert!(Arc::ptr_eq(&curve, output.root_curve().1));
             assert_eq!(v.layers.energy_result(&LayerId::Energy).unwrap().run, 1);
             assert_eq!(v.playback.desired().revision, before.0);
@@ -225,7 +225,7 @@ fn energy_changes_ui_live_sliders_before_release_and_captured_id(cx: &mut TestAp
     );
     view.read_with(cx, |v, cx| {
         assert_eq!(v.layers.selected, copy);
-        assert_eq!(v.detector_settings(copy).unwrap(), copy_settings);
+        assert_eq!(v.layers.detector_settings(copy).unwrap(), copy_settings);
         assert_eq!(v.numeric_value(id, "window", cx), 0.5);
         assert_eq!(v.layers.energy_result(&LayerId::Energy).unwrap().run, 1);
     });
@@ -371,7 +371,7 @@ fn energy_changes_ui_invalid_requests_keep_output_and_cues_survive_live_edits(
             v.set_numeric_value(id, "window", f32::NAN, cx);
             assert_eq!(v.numeric_value(id, "window", cx), 1.0);
             assert!(
-                v.request_curve_events(
+                v.set_and_submit_events(
                     id,
                     DetectorSettings::Changes(crate::processing::event_detection::ChangeSettings {
                         window_seconds: f32::NAN,

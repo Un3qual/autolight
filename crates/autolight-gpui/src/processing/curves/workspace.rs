@@ -45,7 +45,7 @@ impl Workspace {
                 return;
             }
         };
-        let recipe = match self.computation_recipe(id) {
+        let recipe = match self.input_queries().computation_recipe(id) {
             Ok(recipe) => recipe,
             Err(error) => {
                 if let Some(editor) = self.numeric_controls_mut(id) {

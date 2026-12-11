@@ -2,6 +2,36 @@ use super::*;
 use crate::layers::LayerId;
 
 #[gpui_kit::test]
+fn explicit_analysis_reruns_the_active_draft_and_preserves_inactive_controls(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, _) = setup(cx);
+    prepare(&view, cx);
+    let id = LayerId::Events;
+    let draft = view.update(cx, |v, cx| {
+        v.layers.detector_mut(id).unwrap().prominence = 37.0;
+        let draft = *v.layers.detector(id).unwrap();
+        v.analyze_events_for(id, cx);
+        draft
+    });
+    cx.run_until_parked();
+    view.update(cx, |v, cx| {
+        assert_eq!(v.layers.detector(id), Some(&draft));
+        assert_eq!(v.layers.events_result(&id).unwrap().run, 2);
+        let generation = v.job(id).unwrap().queue().generation;
+        v.layers.detector_mut(id).unwrap().sensitivity = 101.0;
+        assert!(v.submit_events(id, cx).is_err());
+        assert_eq!(v.job(id).unwrap().queue().generation, generation);
+        assert!(v.queue_live_update(id, true, cx).is_err());
+        assert!(matches!(
+            v.job(id).unwrap().queue().intent,
+            Some(Intent::Invalid)
+        ));
+        *v.layers.detector_mut(id).unwrap() = draft;
+    });
+}
+
+#[gpui_kit::test]
 fn live_settings_instance_routing(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
     let parent = prepare(&view, cx);

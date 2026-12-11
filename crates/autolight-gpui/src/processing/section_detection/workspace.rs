@@ -55,7 +55,7 @@ impl Workspace {
         let input = snapshot.provenance();
         let source = snapshot.audio.source.clone();
 
-        let settings = match self.section_settings(id) {
+        let settings = match self.layers.section_settings(id) {
             Ok(c) => c,
             Err(error) => {
                 if let Some(e) = self.numeric_controls_mut(id) {

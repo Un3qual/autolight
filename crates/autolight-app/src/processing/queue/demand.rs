@@ -182,8 +182,7 @@ impl<'a> Queries<'a> {
                             output,
                         }
                     }
-                    (LayerKind::BeatFilter, DetectorSettings::BeatFilter(settings)) => {
-                        settings.validate()?;
+                    (LayerKind::BeatFilter, DetectorSettings::BeatFilter(_)) => {
                         let binding = self.layers.binding(id).ok_or("Layer no longer exists")?;
                         EventInput::Events {
                             binding,

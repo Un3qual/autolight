@@ -658,7 +658,7 @@ fn analysis_inputs_capture_shared_records_and_reject_replacement(cx: &mut TestAp
         assert!(Arc::ptr_eq(&first.audio, &displayed));
         v.sources
             .set_original(1, v.sources.original_source().cloned().unwrap());
-        assert!(!v.input_is_current(LayerId::Energy, &first));
+        assert!(!v.input_queries().input_is_current(LayerId::Energy, &first));
         assert!(first.audio.source.open_audio().is_ok());
     });
 }

@@ -3,7 +3,7 @@ use crate::processing::jobs::state::{Reuse, Revision};
 use crate::{
     app::workspace::Workspace,
     layers::{LayerId, LayerKind},
-    processing::event_detection::{DetectorSettings, EventSource},
+    processing::event_detection::EventSource,
 };
 use gpui_kit::Context;
 use std::{
@@ -50,43 +50,38 @@ impl Workspace {
         Ok(EqSubmission::ApplyEdit)
     }
 
-    pub fn request_event_filter(
+    pub(crate) fn submit_events(
         &mut self,
         id: LayerId,
-        settings: crate::processing::event_detection::BeatFilterSettings,
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
-        if id.kind() != LayerKind::BeatFilter {
-            return Err("This layer is not a Beat Filter".into());
+        let settings = self.layers.detector_settings(id)?;
+        if !self.detector_supported(id, settings.kind()) {
+            return Err("Detector is incompatible with this layer".into());
         }
-        if self.detector_settings(id).ok() != Some(DetectorSettings::BeatFilter(settings)) {
-            self.layers.edit_settings(id, |draft| {
-                if let crate::document::settings::Settings::Detector(config) = draft {
-                    *config = crate::processing::event_detection::Config::new(
-                        DetectorSettings::BeatFilter(settings),
-                    );
-                }
-            });
+        if id.kind() == LayerKind::RegionFilter {
+            return self.queue_live_update(id, true, cx);
         }
         self.request_live_update(id, Dispatch::Flush, Submission::ExplicitAnalysis, cx)
     }
+
     #[cfg(test)]
     fn curve_preparation(
         &self,
         id: LayerId,
         curve: &Arc<autolight_analysis::signal_curve::SignalCurve>,
-        settings: DetectorSettings,
+        settings: crate::processing::event_detection::DetectorSettings,
     ) -> Option<Arc<crate::processing::event_detection::Prepared>> {
         self.jobs.preparation(id, curve, settings)
     }
 
     pub(crate) fn live_settings_error(&self, id: LayerId) -> Option<String> {
         self.jobs.get(&id)?;
-        self.live_demand(id).err()
+        self.input_queries().live_demand(id).err()
     }
 
     fn live_request(&self, id: LayerId) -> Result<Option<Request>, String> {
-        let Some(demand) = self.live_demand(id)? else {
+        let Some(demand) = self.input_queries().live_demand(id)? else {
             return Ok(None);
         };
         #[cfg(test)]
@@ -112,11 +107,11 @@ impl Workspace {
 
     pub(crate) fn capture_analysis_intent(&mut self, id: LayerId) {
         let intent = if id.is_energy() {
-            self.energy_config(id).map(Intent::Energy)
+            self.layers.energy_config(id).map(Intent::Energy)
         } else if id.is_event_processor() {
-            self.detector_settings(id).map(Intent::Events)
+            self.layers.detector_settings(id).map(Intent::Events)
         } else if id.kind().is_descriptor() {
-            self.descriptor_settings(id).map(Intent::Descriptor)
+            self.layers.descriptor_settings(id).map(Intent::Descriptor)
         } else {
             return;
         };
@@ -139,7 +134,7 @@ impl Workspace {
         self.jobs.scan_finished(id, published);
         let pending = self.jobs.get(&id).and_then(|s| s.queue().pending.as_ref());
         if let Some(pending) = pending {
-            if self.input_is_current(id, &pending.input) {
+            if self.input_queries().input_is_current(id, &pending.input) {
                 let _ = self.queue_live_update(id, true, cx);
             } else {
                 self.cancel_live_update(id);
@@ -169,8 +164,18 @@ impl Workspace {
         }
         self.layers.constrain_settings(id);
         self.reconfigure_numeric_controls(id, cx);
-        self.capture_analysis_intent(id);
-        let request = match self.live_request(id) {
+        let request = self.live_request(id);
+        if let Ok(Some(Request {
+            basis: Basis::Events { settings, .. },
+            ..
+        })) = &request
+        {
+            self.jobs.capture_intent(id, Intent::Events(*settings));
+        } else {
+            // A missing input or invalid draft still supersedes the previous intent.
+            self.capture_analysis_intent(id);
+        }
+        let request = match request {
             Ok(r) => r,
             Err(error) => {
                 self.reconcile_processing(id, crate::processing::graph::Change::Requested, cx);
@@ -200,25 +205,6 @@ impl Workspace {
         self.enqueue_live(id, request, dispatch, cx);
         self.live_error(id, None);
         Ok(())
-    }
-    pub fn request_curve_events(
-        &mut self,
-        id: LayerId,
-        settings: DetectorSettings,
-        cx: &mut Context<Self>,
-    ) -> Result<(), String> {
-        let settings = settings.validate()?;
-        if !id.is_curve_event() || !self.detector_supported(id, settings.kind()) {
-            return Err("Detector is incompatible with this layer".into());
-        }
-        if self.detector_settings(id).ok() != Some(settings) {
-            self.layers.edit_settings(id, |draft| {
-                if let crate::document::settings::Settings::Detector(config) = draft {
-                    *config = crate::processing::event_detection::Config::new(settings);
-                }
-            });
-        }
-        self.request_live_update(id, Dispatch::Flush, Submission::ExplicitAnalysis, cx)
     }
     // Only slider/selection updates deduplicate; explicit analysis requests still derive.
     fn reuse_live_request(

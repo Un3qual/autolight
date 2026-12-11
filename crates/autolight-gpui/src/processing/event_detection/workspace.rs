@@ -9,16 +9,7 @@ impl Workspace {
         self.analyze_events_for(id, cx);
     }
     pub(crate) fn analyze_events_for(&mut self, id: LayerId, cx: &mut Context<Self>) {
-        let result = self.detector_settings(id).and_then(|settings| {
-            if let crate::processing::event_detection::DetectorSettings::BeatFilter(s) = settings {
-                self.request_event_filter(id, s, cx)
-            } else if id.kind() == crate::layers::LayerKind::RegionFilter {
-                self.queue_live_update(id, true, cx)
-            } else {
-                self.request_curve_events(id, settings, cx)
-            }
-        });
-        if let Err(error) = result
+        if let Err(error) = self.submit_events(id, cx)
             && let Some(editor) = self.numeric_controls_mut(id)
         {
             editor.error = Some(error);
@@ -116,13 +107,13 @@ impl Workspace {
             .events_result(&id)
             .and_then(|s| s.output.as_ref())
             .is_some_and(|o| {
-                self.detector_settings(id).ok() != Some(o.settings)
+                self.layers.detector_settings(id).ok() != Some(o.settings)
                     || (!matches!(o.source, super::EventSource::Curve { .. })
                         && !self
                             .layers
                             .record(id)
                             .and_then(|r| r.computation.origin.as_ref())
-                            .is_some_and(|o| self.origin_inputs_current(id, o)))
+                            .is_some_and(|o| self.input_queries().origin_inputs_current(id, o)))
             });
         self.reconcile_processing(id, crate::processing::graph::Change::Requested, cx);
         self.cancel_live_update(id);
