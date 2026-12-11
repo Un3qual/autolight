@@ -1,4 +1,5 @@
 use super::*;
+use std::sync::atomic::Ordering;
 #[test]
 fn completion_reports_only_newly_published_output() {
     let mut job = Job::default();
@@ -69,7 +70,7 @@ fn applied_settings_follow_the_result_instead_of_newer_document_edits(
         let newer = v.computation_recipe(id).unwrap();
         assert!(
             v.publish_result(id, &token, Ok((*previous).clone()), |v, id| v
-                .curve_result_mut(&id))
+                .energy_result_mut(&id))
                 == Outcome::Published
         );
         let node = &v.layers.record(id).unwrap().computation;

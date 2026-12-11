@@ -206,13 +206,13 @@ mod fixtures;
 use std::sync::Arc;
 
 impl super::Layers {
-    pub fn computation_mut(
+    pub(crate) fn computation_mut(
         &mut self,
         id: LayerId,
     ) -> Option<&mut crate::document::results::Computation> {
         Some(Arc::make_mut(&mut self.record_mut(id)?.computation))
     }
-    pub fn replace_computation(
+    pub(crate) fn replace_computation(
         &mut self,
         id: LayerId,
         node: Arc<crate::document::results::Computation>,

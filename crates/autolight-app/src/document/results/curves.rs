@@ -12,6 +12,35 @@ pub struct CurveAnalysis {
     pub basis: Basis,
 }
 impl CurveAnalysis {
+    pub(crate) fn matches_layer(&self, kind: crate::layers::LayerKind) -> bool {
+        use crate::{document::settings::descriptors::Settings, layers::LayerKind};
+        use CurveProducerSettings as Producer;
+        matches!(
+            (kind, &self.producer, &self.basis),
+            (LayerKind::Energy, Producer::Energy { .. }, Basis::Audio(_))
+                | (
+                    LayerKind::OnsetStrength,
+                    Producer::OnsetStrength { .. },
+                    Basis::Strength
+                )
+                | (
+                    LayerKind::Density,
+                    Producer::Descriptor {
+                        settings: Settings::Density(_),
+                        events: Some(_)
+                    },
+                    Basis::Density(_)
+                )
+                | (
+                    LayerKind::FrequencyBalance,
+                    Producer::Descriptor {
+                        settings: Settings::Balance(_),
+                        events: None
+                    },
+                    Basis::Audio(_)
+                )
+        )
+    }
     pub fn strength(audio_input: Option<AudioInputProvenance>, curve: Arc<SignalCurve>) -> Self {
         Self {
             audio_input,

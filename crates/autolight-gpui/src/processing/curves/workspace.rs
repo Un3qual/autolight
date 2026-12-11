@@ -153,8 +153,10 @@ impl Workspace {
                         result.as_ref().map(|o| o.curve.values().len())
                     );
                 }
-                let outcome =
-                    v.complete_analysis(completion, result, |v, id| v.curve_result_mut(&id));
+                let outcome = v.complete_analysis(
+                    completion,
+                    result.map(crate::processing::jobs::Output::Curve),
+                );
                 if outcome == crate::processing::jobs::Outcome::Discarded {
                     return outcome;
                 }

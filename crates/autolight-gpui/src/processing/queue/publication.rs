@@ -2,7 +2,7 @@ use super::Output;
 use crate::{
     app::workspace::Workspace,
     layers::LayerId,
-    processing::jobs::{Completed, Completion},
+    processing::jobs::{Completion, Output as Published},
 };
 pub(super) fn finish(
     output: Output,
@@ -19,9 +19,8 @@ pub(super) fn finish(
                 view,
                 id,
                 completion,
-                result.map(|o| o.analysis),
+                result.map(|o| Published::Events(o.analysis)),
                 latest,
-                |v, id| v.events_result_mut(&id),
             );
             // Only a successfully published result may replace complete preparation.
             if published == crate::processing::jobs::Outcome::Published {
@@ -29,24 +28,27 @@ pub(super) fn finish(
             }
             published
         }
-        Output::Curve(result) => finish_job(view, id, completion, result, latest, |v, id| {
-            v.curve_result_mut(&id)
-        }),
+        Output::Curve(result) => {
+            finish_job(view, id, completion, result.map(Published::Curve), latest)
+        }
         Output::Audio(result) => view.complete_audio(completion, result, None, cx),
-        Output::Sections(result) => finish_job(view, id, completion, result, latest, |v, id| {
-            v.sections_result_mut(&id)
-        }),
+        Output::Sections(result) => finish_job(
+            view,
+            id,
+            completion,
+            result.map(Published::Sections),
+            latest,
+        ),
     }
 }
-fn finish_job<T>(
+fn finish_job(
     view: &mut Workspace,
     id: LayerId,
     completion: Completion<'_>,
-    result: Result<T, String>,
+    result: Result<Published, String>,
     latest: bool,
-    completed: impl Fn(&mut crate::document::layers::Layers, LayerId) -> Option<&mut Completed<T>>,
 ) -> crate::processing::jobs::Outcome {
-    let published = view.complete_analysis(completion, result, completed);
+    let published = view.complete_analysis(completion, result);
     if published != crate::processing::jobs::Outcome::Discarded
         && !latest
         && let Some(job) = view.job_mut(id)

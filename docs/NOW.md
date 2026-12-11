@@ -6,15 +6,15 @@
 
 **Changed**
 
-- Cue review uses selected indices, counts each distinct identity once, and preserves equal-time events with different names or ends. Prepared origins move into the editor after atomic validation. Playback, region lookup, cancellation and stem admission fixes are committed.
+- Headless publication now checks lease scope and chooses a compatible slot. Raw curve mutation and arbitrary installers are restricted. Density uses the same event eligibility as demand, placement errors name compatible parents and new jobs retain their layer kind. Earlier batches cover playback, detector cancellation, stem admission and cues.
 
 **Verification**
 
-- The equal-time subset regression failed before the fix. Locked release headless tests passed (94), plus GPUI duplicate review and 100,000-event acceptance tests.
+- Locked release tests passed for the app (97) and GPUI (687). Public consumer regressions cover an incompatible producer, a foreign token and changed import revision. Strict workspace Clippy passed.
 
 **Blockers** — None.
 
-**Next batch** — Move checked publication into the headless app and align Density eligibility with demand.
+**Next batch** — Simplify layer movement and avoid repeated record lookups in playback and the annotation browser.
 
 **Notes for the next agent**
 

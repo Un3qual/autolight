@@ -241,7 +241,7 @@ impl Jobs {
         self.epoch
     }
     pub fn ensure(&mut self, id: LayerId) -> &mut Job {
-        self.slots.entry(id).or_default()
+        self.slots.entry(id).or_insert_with(|| Job::new(id))
     }
     pub fn install(&mut self, id: LayerId, original: Option<LayerId>) {
         let generation = if id.kind() == LayerKind::FrequencyFilter {
@@ -323,9 +323,8 @@ impl Job {
 mod transition_tests;
 
 impl Jobs {
-    /// Finish the owned lease and install the complete typed producer before any
-    /// dependent captures its weak identity. Effects/history remain in the adapter.
-    pub fn publish<T>(
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn publish_fixture<T>(
         &mut self,
         layers: &mut crate::document::layers::Layers,
         id: LayerId,
@@ -342,7 +341,7 @@ impl Jobs {
     }
 
     /// Install a typed result that already owns its output handle.
-    pub fn publish_with<T>(
+    pub(super) fn publish_with<T>(
         &mut self,
         layers: &mut crate::document::layers::Layers,
         id: LayerId,

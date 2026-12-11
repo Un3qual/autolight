@@ -233,7 +233,7 @@ fn typed_publication_installs_origin_and_payload_together_and_keeps_retained_res
         )
     };
     assert_eq!(
-        jobs.publish(&mut layers, id, &token, Ok(output()), |layers, id| layers
+        jobs.publish_fixture(&mut layers, id, &token, Ok(output()), |layers, id| layers
             .curve_result_mut(&id)),
         Outcome::Published
     );
@@ -244,7 +244,7 @@ fn typed_publication_installs_origin_and_payload_together_and_keeps_retained_res
     let token = jobs.begin(id, origin(&work), 1).unwrap();
     jobs.get_mut(&id).unwrap().cancel();
     assert_eq!(
-        jobs.publish(&mut layers, id, &token, Ok(output()), |layers, id| layers
+        jobs.publish_fixture(&mut layers, id, &token, Ok(output()), |layers, id| layers
             .curve_result_mut(&id)),
         Outcome::Cancelled
     );
@@ -314,4 +314,19 @@ fn finishing_queue_retires_its_worker_and_request_without_touching_the_next_run(
     assert!(cancelled.try_recv().unwrap().is_none());
     jobs.get_mut(&id).unwrap().cancel();
     assert_eq!(cancelled.try_recv().unwrap(), Some(()));
+}
+
+#[test]
+fn ensure_uses_layer_specific_feedback_for_a_new_job() {
+    let id = LayerId::Energy;
+    let mut jobs = Jobs::default();
+    let job = jobs.ensure(id);
+    let token = job.begin().unwrap();
+    assert_eq!(job.message.as_deref(), Some("Analyzing energy…"));
+    job.cancel();
+    assert!(matches!(
+        job.finish(&token, Ok(())),
+        Err(Outcome::Cancelled)
+    ));
+    assert_eq!(job.message.as_deref(), Some("Energy analysis cancelled."));
 }

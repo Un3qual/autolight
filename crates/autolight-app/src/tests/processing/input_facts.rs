@@ -33,3 +33,39 @@ fn readiness_distinguishes_displayed_output_from_processing_input() {
             .is_err()
     );
 }
+
+#[test]
+fn density_missing_events_matches_live_demand_even_when_audio_is_ready() {
+    use crate::document::layers::Placement;
+    let mut layers = Layers::default();
+    let mut jobs = Jobs::default();
+    let mut sources = AudioSources::default();
+    let (_dir, source) = autolight_audio::test_support::pcm_fixture(2, 17);
+    sources.set_original(1, std::sync::Arc::new(source));
+    let under = |parent| Placement {
+        parent: Some(parent),
+        before: None,
+    };
+    let id = layers
+        .insert(LayerKind::Density, under(LayerId::Events))
+        .unwrap();
+    jobs.install(id, None);
+    let q = Queries::new(&layers, &sources, &jobs, Default::default(), false);
+    assert_eq!(q.input_ready(id).err(), q.live_demand(id).err());
+    assert_eq!(
+        q.input_ready(id).unwrap_err(),
+        "Update the parent events first"
+    );
+    assert!(
+        layers
+            .insert(LayerKind::Density, under(LayerId::Audio))
+            .unwrap_err()
+            .contains("Events")
+    );
+    assert!(
+        layers
+            .insert(LayerKind::Changes, under(LayerId::Audio))
+            .unwrap_err()
+            .contains("Density")
+    );
+}

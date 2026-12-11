@@ -146,17 +146,7 @@ impl Layers {
             })
             .transpose()?;
         if !kind.accepts_parent(parent.map(|l| l.id.kind())) {
-            return Err(if kind == LayerKind::Audio {
-                "Original audio views must stay at root"
-            } else if kind == LayerKind::Regions {
-                "Regions requires a curve parent"
-            } else if kind == LayerKind::Events {
-                "Events requires a curve parent"
-            } else if kind == LayerKind::Changes {
-                "Changes requires an Energy parent"
-            } else {
-                "This layer requires an audio parent"
-            });
+            return Err(kind.parent_error());
         }
         if let Some(before) = at.before {
             let i = self

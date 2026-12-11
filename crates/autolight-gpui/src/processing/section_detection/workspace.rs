@@ -116,8 +116,10 @@ impl Workspace {
                         .map(|o| o.starts.len())
                         .map_err(Clone::clone)
                 });
-                let outcome =
-                    v.complete_analysis(completion, result, |v, id| v.sections_result_mut(&id));
+                let outcome = v.complete_analysis(
+                    completion,
+                    result.map(crate::processing::jobs::Output::Sections),
+                );
                 if outcome == crate::processing::jobs::Outcome::Discarded {
                     return outcome;
                 }

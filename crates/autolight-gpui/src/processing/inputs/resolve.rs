@@ -1,7 +1,7 @@
 use crate::processing::inputs::Queries;
 use crate::{
     app::workspace::Workspace,
-    layers::{InputBinding, LayerId, LayerKind},
+    layers::{InputBinding, LayerId},
     processing::inputs::audio::{AudioInput, InputSnapshot, SourceSnapshot},
 };
 
@@ -48,7 +48,8 @@ impl Workspace {
             .and_then(|j| j.origin().cloned())
             .or_else(|| self.computation_origin(id).ok());
         let output = self.sources.publish(id, input, source, metadata)?;
-        if let Some(node) = self.layers.computation_mut(id) {
+        if let Some(record) = self.layers.test_record_mut(id) {
+            let node = Arc::make_mut(&mut record.computation);
             if let crate::document::results::ResultData::Audio(audio) = &mut node.data {
                 audio.completed.output = Some(output.clone());
             }
@@ -120,14 +121,7 @@ impl Workspace {
         if processing {
             return None;
         }
-        let event_error = if layer.kind() == LayerKind::Density {
-            self.layers
-                .binding(layer)
-                .and_then(|b| self.event_parent(b).err())
-        } else {
-            None
-        };
-        event_error.or(input_error).or_else(|| {
+        input_error.or_else(|| {
             self.input_stale(layer)
                 .then(|| "Input changed — reanalyze".into())
         })

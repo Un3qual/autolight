@@ -3,6 +3,7 @@ pub(crate) mod audio;
 pub(crate) mod branches;
 #[cfg(test)]
 pub(crate) mod curves;
+#[cfg(test)]
 pub(crate) mod events;
 pub(crate) mod listening;
 pub(crate) mod regions;

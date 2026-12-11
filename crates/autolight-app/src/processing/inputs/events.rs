@@ -101,23 +101,32 @@ impl Queries<'_> {
         id: LayerId,
         detector: autolight_analysis::event_detection::DetectorKind,
     ) -> bool {
-        use crate::layers::LayerKind;
+        self.layers
+            .binding(id)
+            .is_some_and(|binding| id.kind().accepts_detector(binding, detector))
+    }
+}
+
+impl LayerKind {
+    pub(crate) fn accepts_detector(
+        self,
+        binding: InputBinding,
+        detector: autolight_analysis::event_detection::DetectorKind,
+    ) -> bool {
         use autolight_analysis::event_detection::DetectorKind;
-        self.layers.binding(id).is_some_and(|binding| {
-            let parent = binding.parent.map(|p| p.kind());
-            id.kind().accepts_parent(parent)
-                && match id.kind() {
-                    LayerKind::Events => match detector {
-                        DetectorKind::AdaptivePeaks => parent == Some(LayerKind::OnsetStrength),
-                        DetectorKind::Peaks | DetectorKind::Crossings => true,
-                        _ => false,
-                    },
-                    LayerKind::Changes => detector == DetectorKind::Changes,
-                    LayerKind::Regions => detector == DetectorKind::Regions,
-                    LayerKind::BeatFilter => detector == DetectorKind::BeatFilter,
-                    LayerKind::RegionFilter => detector == DetectorKind::RegionFilter,
+        let parent = binding.parent.map(|p| p.kind());
+        self.accepts_parent(parent)
+            && match self {
+                LayerKind::Events => match detector {
+                    DetectorKind::AdaptivePeaks => parent == Some(LayerKind::OnsetStrength),
+                    DetectorKind::Peaks | DetectorKind::Crossings => true,
                     _ => false,
-                }
-        })
+                },
+                LayerKind::Changes => detector == DetectorKind::Changes,
+                LayerKind::Regions => detector == DetectorKind::Regions,
+                LayerKind::BeatFilter => detector == DetectorKind::BeatFilter,
+                LayerKind::RegionFilter => detector == DetectorKind::RegionFilter,
+                _ => false,
+            }
     }
 }

@@ -1,13 +1,12 @@
 pub(crate) use autolight_app::processing::jobs::state;
 mod worker;
 use crate::{app::workspace::Workspace, layers::LayerId, processing::inputs::audio::InputSnapshot};
+pub(crate) use autolight_app::processing::jobs::{Completion, Output};
 pub(crate) use autolight_app::processing::jobs::{Disposition, Job, Jobs, Outcome};
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::{Arc, atomic::AtomicBool};
 pub(crate) use worker::Run;
 
+#[cfg(test)]
 pub(crate) use crate::document::results::Completed;
 impl Workspace {
     pub(crate) fn job(&self, id: LayerId) -> Option<&Job> {
@@ -17,13 +16,6 @@ impl Workspace {
         self.jobs.get_mut(&id)
     }
 }
-/// Ownership and input currentness checked within the synchronous completion callback.
-pub(crate) struct Completion<'a> {
-    id: LayerId,
-    input: &'a InputSnapshot,
-    token: &'a Arc<AtomicBool>,
-    pub(crate) inputs_current: bool,
-}
 impl Workspace {
     pub(crate) fn check_completion<'a>(
         &self,
@@ -31,22 +23,15 @@ impl Workspace {
         input: &'a InputSnapshot,
         token: &'a Arc<AtomicBool>,
     ) -> Option<Completion<'a>> {
-        if !self.job(id).is_some_and(|job| job.owns(token)) {
-            return None;
+        #[cfg(test)]
+        {
+            self.perf.borrow_mut().completion_input_checks += 1;
         }
-        let inputs_current = self.job_inputs_current(id);
-        if !inputs_current {
-            token.store(true, Ordering::Relaxed);
-        }
-        Some(Completion {
-            id,
-            input,
-            token,
-            inputs_current,
-        })
+        self.input_queries()
+            .check_completion(id, input, token, self.import.revision)
     }
 
-    /// Commit an owned worker result into the document's immutable node.
+    #[cfg(test)]
     pub(crate) fn publish_result<T>(
         &mut self,
         id: LayerId,
@@ -56,28 +41,28 @@ impl Workspace {
     ) -> Outcome {
         let outcome = self
             .jobs
-            .publish(&mut self.layers, id, token, result, completed);
+            .publish_fixture(&mut self.layers, id, token, result, completed);
         if outcome == Outcome::Published {
             self.history.changed();
         }
         outcome
     }
-    pub(crate) fn complete_analysis<T>(
+    pub(crate) fn complete_analysis(
         &mut self,
         completion: Completion<'_>,
-        result: Result<T, String>,
-        completed: impl Fn(&mut crate::document::layers::Layers, LayerId) -> Option<&mut Completed<T>>,
+        result: Result<Output, String>,
     ) -> Outcome {
-        let Completion {
-            id, input, token, ..
-        } = completion;
         let result = result.and_then(|output| {
-            if !token.load(Ordering::Relaxed) {
-                self.validate_audio_input(&input.audio)?;
+            if !completion.cancelled() {
+                self.validate_audio_input(&completion.input().audio)?;
             }
             Ok(output)
         });
-        self.publish_result(id, token, result, completed)
+        let outcome = self.jobs.publish(&mut self.layers, completion, result);
+        if outcome == Outcome::Published {
+            self.history.changed();
+        }
+        outcome
     }
 }
 
@@ -100,10 +85,9 @@ impl Workspace {
         set: Option<crate::processing::stem_separation::CompletedOperation>,
         cx: &mut gpui_kit::Context<Self>,
     ) -> Outcome {
-        let Completion {
-            id, input, token, ..
-        } = completion;
-        let result = if token.load(Ordering::Relaxed) {
+        let id = completion.id();
+        let input = completion.input();
+        let result = if completion.cancelled() {
             Err("Audio processing cancelled".into())
         } else {
             result.and_then(|(source, metadata)| {
@@ -111,21 +95,11 @@ impl Workspace {
                 self.sources.publish(id, input, source, metadata)
             })
         };
-        let outcome =
-            self.jobs
-                .publish_with(&mut self.layers, id, token, result, |layers, id, output| {
-                    let Some(node) = layers.computation_mut(id) else {
-                        return false;
-                    };
-                    if let crate::document::results::ResultData::Audio(audio) = &mut node.data {
-                        audio.completed.output = Some(output);
-                        audio.completed.run += 1;
-                        audio.set = set;
-                        true
-                    } else {
-                        false
-                    }
-                });
+        let outcome = self.jobs.publish(
+            &mut self.layers,
+            completion,
+            result.map(|o| Output::Audio(o, set)),
+        );
         if outcome == Outcome::Published {
             self.history.changed();
             self.reconcile_processing(id, crate::processing::graph::Change::AudioPublished, cx);

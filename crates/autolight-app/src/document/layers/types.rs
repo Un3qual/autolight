@@ -89,6 +89,18 @@ impl LayerKind {
             (_, Some(parent)) => self.input_type() == Some(parent.output_type()),
         }
     }
+    pub(super) fn parent_error(self) -> &'static str {
+        match self {
+            Self::Audio => "Original audio views must stay at root",
+            Self::Regions => "Regions requires a curve parent",
+            Self::Events => "Events requires a curve parent",
+            Self::Changes => "Changes requires an Energy, Density or Frequency Balance parent",
+            Self::Density | Self::BeatFilter | Self::RegionFilter => {
+                "Choose an Events or event filter parent"
+            }
+            _ => "This layer requires an audio parent",
+        }
+    }
     pub const ALL: [Self; 18] = [
         Self::Audio,
         Self::Harmonic,

@@ -402,7 +402,7 @@ impl Workspace {
         let Some(completion) = self.check_completion(id, &captured.input, token) else {
             return crate::diagnostics::capture::Outcome::Discarded;
         };
-        let latest = completion.inputs_current
+        let latest = completion.inputs_current()
             && self.jobs.queued_current(id, revision, token)
             && captured.basis.is_current(&self.input_queries(), id);
         if !latest {

@@ -36,7 +36,7 @@ impl Queries<'_> {
     /// Input eligibility without capturing work or opening PCM. Displayed output
     /// and caller-specific button/retry policy are deliberately separate facts.
     pub fn input_ready(&self, id: crate::layers::LayerId) -> Result<(), String> {
-        if id.kind().is_event_filter() {
+        if id.kind().is_event_filter() || id.kind() == crate::layers::LayerKind::Density {
             self.event_parent(self.layers.binding(id).ok_or("Layer no longer exists")?)?;
             if id.kind() == crate::layers::LayerKind::RegionFilter {
                 self.region_input(id)?;

@@ -37,12 +37,8 @@ impl Workspace {
         };
         self.jobs.begin(id, origin, self.import.revision)
     }
-    /// Request scope changes even when importing its replacement song fails.
+    #[cfg(test)]
     pub(crate) fn job_inputs_current(&self, id: LayerId) -> bool {
-        #[cfg(test)]
-        {
-            self.perf.borrow_mut().completion_input_checks += 1;
-        }
         self.input_queries()
             .job_inputs_current(id, self.import.revision)
     }
