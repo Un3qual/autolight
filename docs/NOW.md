@@ -6,15 +6,15 @@
 
 **Changed**
 
-- Playback drains the last complete frame, preserves exact frame times, lets the decoder own read errors and sleeps under paused EQ backpressure.
+- Playback fixes landed in `05936d10`. Region lookup now falls back to earlier spans only when ends decrease. Undispatched stem work fails promptly and releases subscribers. Two detector tests cancel at the first positive checkpoint.
 
 **Verification**
 
-- Locked release playback tests passed (55 passed, 3 ignored). Both regressions failed before the fix. A paused mixer probe observed zero extra publications and delivered the latest EQ revision on Play. Workspace gates follow at integration.
+- The new lookup and subscriber tests failed before the changes. Locked release tests passed for Analysis (191) and Models (38 with native tests reserved for the full gate).
 
 **Blockers** — None.
 
-**Next batch** — Fix nested region membership, cancellation coverage and stem worker admission.
+**Next batch** — Align cue review with acceptance identity and move prepared provenance into the editor.
 
 **Notes for the next agent**
 

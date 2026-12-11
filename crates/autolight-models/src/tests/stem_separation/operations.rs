@@ -339,3 +339,33 @@ fn models_and_sources_have_independent_operations() {
         assert!(!Arc::ptr_eq(&first.operation, &request.operation));
     }
 }
+
+#[test]
+fn awaiting_undispatched_work_fails_and_releases_other_consumers() {
+    let (_dir, source) = autolight_audio::test_support::pcm_fixture(2, 32);
+    let source = Arc::new(source);
+    let mut operations = Operations::default();
+    let mut request = || {
+        operations
+            .request(&source, Model::ScnetSmall, Arc::default())
+            .unwrap()
+    };
+    let owner = request();
+    let shared = request();
+    let (_tx, rx) = oneshot::channel();
+    let (_other_tx, other_rx) = oneshot::channel();
+    let mut waiting = Box::pin(shared.result(other_rx, None));
+    assert!(waiting.as_mut().now_or_never().is_none());
+    let result = owner
+        .result(rx, None)
+        .now_or_never()
+        .expect("cannot wait on its own work");
+    assert!(result.err().unwrap().contains("dispatch"));
+    assert!(waiting.now_or_never().unwrap().is_err());
+    let mut retry = request();
+    retry
+        .take_work()
+        .unwrap()
+        .run(|_, _| Ok(Arc::new(StemSet::new(Model::ScnetSmall, "retry", vec![]))));
+    assert!(finish(retry).is_ok());
+}

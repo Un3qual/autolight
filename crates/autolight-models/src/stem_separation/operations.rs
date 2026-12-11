@@ -207,6 +207,11 @@ impl OperationRequest {
         trace: Option<&Trace>,
     ) -> Result<CompletedOperation, String> {
         check_cancel(&self.cancel)?;
+        if self.work.is_some() {
+            // Waiting would retain the only sender inside this future. Dropping
+            // the ticket on return also releases any shared subscribers.
+            return Err("Take and dispatch stem separation work before awaiting its result".into());
+        }
         if self.kind != RequestKind::Computed
             && let Some(trace) = trace
         {

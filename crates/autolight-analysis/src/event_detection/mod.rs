@@ -66,6 +66,8 @@ pub struct DetectedEvents {
     kinds: Vec<EventKind>,
     ends: Option<Vec<f32>>,
     strengths: Option<Vec<f32>>,
+    // Only decreasing ends can hide an earlier span behind an expired one.
+    nested_ends: bool,
 }
 impl DetectedEvents {
     /// Constructs aligned columns with finite, nonnegative, nondecreasing times.
@@ -99,6 +101,7 @@ impl DetectedEvents {
             return Err("Invalid event row".into());
         }
         Ok(Self {
+            nested_ends: ends.as_ref().is_some_and(|v| !v.is_sorted()),
             times,
             kinds,
             ends,
@@ -185,6 +188,7 @@ impl DetectedEvents {
         };
         self.times.push(start);
         self.kinds.push(kind);
+        self.nested_ends |= ends.last().is_some_and(|&previous| previous > end);
         ends.push(end);
         true
     }
@@ -195,6 +199,7 @@ impl DetectedEvents {
         (start.is_finite() && end.is_finite() && start >= 0.0 && start < end)
             .then_some((start, end))
     }
+    /// Last region in start order containing this time, with exclusive ends.
     pub fn region_at(&self, time: f64) -> Option<usize> {
         if !time.is_finite() || time < 0.0 {
             return None;
@@ -203,7 +208,13 @@ impl DetectedEvents {
             .times
             .partition_point(|t| f64::from(*t) <= time)
             .checked_sub(1)?;
-        let (_, end) = self.range(index)?;
-        (time < end).then_some(index)
+        let ends = self.ends.as_ref()?;
+        if time < f64::from(ends[index]) {
+            Some(index)
+        } else if self.nested_ends {
+            ends[..index].iter().rposition(|&end| time < f64::from(end))
+        } else {
+            None
+        }
     }
 }

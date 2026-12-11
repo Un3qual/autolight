@@ -4,10 +4,7 @@ use crate::{
     job_progress::JobProgress,
     signal_curve::SignalCurve,
 };
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::atomic::AtomicBool;
 fn settings(window: f32, spacing: f32) -> DetectorSettings {
     DetectorSettings::Changes(ChangeSettings {
         window_seconds: window,
@@ -210,7 +207,7 @@ fn energy_changes_dsp_many_low_intervals_cancel_and_progress() {
     let values: Vec<_> = (0..100_000)
         .map(|i| if i / 20 % 2 == 0 { 0.8 } else { 0.1 })
         .collect();
-    let curve = Arc::new(SignalCurve::new(values, 0.05, 5000.0).unwrap());
+    let curve = SignalCurve::new(values, 0.05, 5000.0).unwrap();
     let progress = JobProgress::default();
     let output = events::dsp::detect(
         &curve,
@@ -221,17 +218,15 @@ fn energy_changes_dsp_many_low_intervals_cancel_and_progress() {
     .unwrap();
     assert_eq!(output.times().len(), 4999);
     assert_eq!(progress.percent(), Some(100.0));
-    let cancel = Arc::new(AtomicBool::new(false));
     let progress = JobProgress::default();
-    let watch = progress.clone();
-    let token = cancel.clone();
-    let worker = std::thread::spawn(move || {
-        events::dsp::detect(&curve, settings(0.5, 0.25), &token, &progress)
-    });
-    while watch.percent().is_none_or(|p| p == 0.0) {
-        std::thread::yield_now();
-    }
-    assert!(watch.percent().unwrap().is_finite());
-    cancel.store(true, Ordering::Relaxed);
-    assert!(worker.join().unwrap().unwrap_err().contains("cancelled"));
+    events::dsp::CANCEL_AFTER_PROGRESS.set(true);
+    let error = events::dsp::detect(
+        &curve,
+        settings(0.5, 0.25),
+        &AtomicBool::new(false),
+        &progress,
+    )
+    .unwrap_err();
+    assert!(error.contains("cancelled"));
+    assert!(progress.percent().is_some_and(|p| p > 0.0 && p < 100.0));
 }
