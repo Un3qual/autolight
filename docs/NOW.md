@@ -6,15 +6,15 @@
 
 **Changed**
 
-- Playback fixes landed in `05936d10`. Region lookup now falls back to earlier spans only when ends decrease. Undispatched stem work fails promptly and releases subscribers. Two detector tests cancel at the first positive checkpoint.
+- Cue review uses selected indices, counts each distinct identity once, and preserves equal-time events with different names or ends. Prepared origins move into the editor after atomic validation. Playback, region lookup, cancellation and stem admission fixes are committed.
 
 **Verification**
 
-- The new lookup and subscriber tests failed before the changes. Locked release tests passed for Analysis (191) and Models (38 with native tests reserved for the full gate).
+- The equal-time subset regression failed before the fix. Locked release headless tests passed (94), plus GPUI duplicate review and 100,000-event acceptance tests.
 
 **Blockers** — None.
 
-**Next batch** — Align cue review with acceptance identity and move prepared provenance into the editor.
+**Next batch** — Move checked publication into the headless app and align Density eligibility with demand.
 
 **Notes for the next agent**
 

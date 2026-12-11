@@ -128,7 +128,9 @@ pub fn lane_content(
                     span.index,
                     span.left,
                     span.right,
-                    view.event_accepted(id, f64::from(o.events.times()[span.index])),
+                    view.sources
+                        .original_source()
+                        .is_some_and(|s| view.layers.event_index_accepted(id, span.index, &s.path)),
                 )
             })
             .collect()

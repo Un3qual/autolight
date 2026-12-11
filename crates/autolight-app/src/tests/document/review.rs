@@ -206,3 +206,67 @@ fn completed_regions_preserve_ranges_kinds_lineage_and_invalid_label_atomicity()
         "out-of-range selection cannot panic or partially accept"
     );
 }
+
+#[test]
+fn review_matches_acceptance_for_subsets_of_equal_time_events() {
+    let mut layers = Layers::default();
+    let id = LayerId::Events;
+    let binding = layers.binding(id).unwrap();
+    let input = Arc::new(CurveInput {
+        binding,
+        parent: LayerId::OnsetStrength,
+        parent_binding: layers.binding(LayerId::OnsetStrength).unwrap(),
+        parent_run: 1,
+        audio_input: audio(),
+        producer: CurveProducerSettings::OnsetStrength {
+            processor: "test".into(),
+            version: "1".into(),
+        },
+    });
+    let curve = Arc::new(SignalCurve::new(vec![0.0, 1.0, 0.0, 1.0], 0.5, 2.0).unwrap());
+    layers
+        .events_result_mut(&id)
+        .unwrap()
+        .publish(Some(EventAnalysis {
+            source: EventSource::Curve { input, curve },
+            settings: DetectorSettings::Peaks(Default::default()),
+            events: DetectedEvents::from_columns(
+                vec![0.5, 0.5, 0.5, 1.0],
+                vec![
+                    EventKind::Peak,
+                    EventKind::Peak,
+                    EventKind::RisingCrossing,
+                    EventKind::Peak,
+                ],
+                None,
+                Some(vec![0.5; 4]),
+            )
+            .unwrap(),
+            parent_indices: vec![],
+        }));
+    layers
+        .active_cues_mut()
+        .unwrap()
+        .initialize_format(200, 100);
+    let path = Path::new("equal.wav");
+    let mut selection = EventSelection::single(id, 1, 1);
+    selection.toggle(3);
+    let accept = |layers: &mut Layers, selection: &EventSelection| {
+        layers
+            .prepare_cues(selection, path)
+            .unwrap()
+            .accept(layers.active_cues_mut().unwrap())
+            .unwrap()
+    };
+    assert_eq!(accept(&mut layers, &selection), 2);
+    assert_eq!(layers.accepted_count(&selection, path), 2);
+    assert_eq!(
+        layers.accepted_count(&EventSelection::single(id, 1, 2), path),
+        0
+    );
+    selection.replace_range(0..4, false);
+    assert_eq!(layers.pending_count(&selection, path), 1);
+    assert_eq!(accept(&mut layers, &selection), 1);
+    assert_eq!(layers.pending_count(&selection, path), 0);
+    assert_eq!(accept(&mut layers, &selection), 0);
+}

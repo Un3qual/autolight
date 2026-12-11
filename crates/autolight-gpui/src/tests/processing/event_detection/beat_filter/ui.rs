@@ -577,6 +577,7 @@ fn bulk_acceptance_reuses_index_and_counts_unique_suggestions(cx: &mut TestAppCo
             let scans = v.layers.active_cues().unwrap().acceptance_scans.get();
             for _ in 0..3 {
                 assert_eq!(v.accepted_selected_count(), 6);
+                assert_eq!(v.pending_selected_count(), 0);
                 assert_eq!(
                     v.layers.active_cues().unwrap().acceptance_scans.get(),
                     scans

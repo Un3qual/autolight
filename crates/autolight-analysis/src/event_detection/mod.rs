@@ -68,6 +68,7 @@ pub struct DetectedEvents {
     strengths: Option<Vec<f32>>,
     // Only decreasing ends can hide an earlier span behind an expired one.
     nested_ends: bool,
+    equal_times: bool,
 }
 impl DetectedEvents {
     /// Constructs aligned columns with finite, nonnegative, nondecreasing times.
@@ -101,6 +102,7 @@ impl DetectedEvents {
             return Err("Invalid event row".into());
         }
         Ok(Self {
+            equal_times: times.windows(2).any(|w| w[0] == w[1]),
             nested_ends: ends.as_ref().is_some_and(|v| !v.is_sorted()),
             times,
             kinds,
@@ -121,6 +123,13 @@ impl DetectedEvents {
             ends: Some(Vec::new()),
             ..Self::default()
         }
+    }
+    pub fn has_equal_times(&self) -> bool {
+        self.equal_times
+    }
+    fn append_time(&mut self, time: f32) {
+        self.equal_times |= self.times.last() == Some(&time);
+        self.times.push(time);
     }
     pub fn times(&self) -> &[f32] {
         &self.times
@@ -151,7 +160,7 @@ impl DetectedEvents {
         let Some(time) = self.point_time(time, duration) else {
             return false;
         };
-        self.times.push(time);
+        self.append_time(time);
         self.kinds.push(kind);
         true
     }
@@ -172,9 +181,9 @@ impl DetectedEvents {
         let Some(strengths) = &mut self.strengths else {
             return false;
         };
-        self.times.push(time);
-        self.kinds.push(kind);
         strengths.push(strength);
+        self.append_time(time);
+        self.kinds.push(kind);
         true
     }
     /// Appends the producer's already-rounded/clipped region edges as one row.
@@ -186,10 +195,10 @@ impl DetectedEvents {
         let Some(ends) = &mut self.ends else {
             return false;
         };
-        self.times.push(start);
-        self.kinds.push(kind);
         self.nested_ends |= ends.last().is_some_and(|&previous| previous > end);
         ends.push(end);
+        self.append_time(start);
+        self.kinds.push(kind);
         true
     }
 

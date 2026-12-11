@@ -1,4 +1,6 @@
-use crate::{app::workspace::Workspace, layers::LayerId};
+use crate::app::workspace::Workspace;
+#[cfg(test)]
+use crate::layers::LayerId;
 use gpui_kit::{Context, Window};
 impl Workspace {
     pub fn accept_event(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -43,6 +45,16 @@ impl Workspace {
         }
         self.history_changed(cx);
     }
+    pub fn pending_selected_count(&self) -> usize {
+        let Some(selection) = self.event_selection() else {
+            return 0;
+        };
+        self.sources.original_source().map_or_else(
+            || selection.count(),
+            |s| self.layers.pending_count(selection, &s.path),
+        )
+    }
+    #[cfg(test)]
     pub fn accepted_selected_count(&self) -> usize {
         let Some(selection) = self.event_selection() else {
             return 0;
@@ -52,6 +64,7 @@ impl Workspace {
         };
         self.layers.accepted_count(selection, &source.path)
     }
+    #[cfg(test)]
     pub fn event_accepted(&self, layer: LayerId, time: f64) -> bool {
         self.sources
             .original_source()

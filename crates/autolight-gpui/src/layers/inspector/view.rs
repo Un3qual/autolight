@@ -144,7 +144,7 @@ pub fn inspector(
         let pending = if selected == 0 {
             0
         } else {
-            selected - view.accepted_selected_count()
+            view.pending_selected_count()
         };
         (count, selected, pending)
     } else {
