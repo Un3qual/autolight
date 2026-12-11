@@ -133,7 +133,7 @@ fn source_snapshot_rejects_rewrite_after_validation_before_content_attachment() 
     let descriptor = file.as_file();
     let metadata = descriptor.metadata().unwrap();
     let version = FileVersion::from_metadata(&metadata);
-    let digest = content_digest(file.path()).unwrap();
+    let digest = content_digest(descriptor).unwrap();
     version.validate(descriptor, file.path()).unwrap();
     // Deterministically edit in the gap between validation and installing the digest.
     fs::write(file.path(), b"BBBB").unwrap();

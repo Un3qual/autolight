@@ -20,8 +20,8 @@ pub fn load_audio(
     path: &Path,
     progress: &crate::job_progress::JobProgress,
 ) -> Result<WaveformSource, String> {
-    let file = File::open(path).map_err(|e| format!("Cannot read audio: {e}"))?;
-    let version = FileVersion::capture(path)?;
+    let mut file = File::open(path).map_err(|e| format!("Cannot read audio: {e}"))?;
+    let version = FileVersion::capture_file(path, &mut file)?;
     load_audio_file(path, file, version, progress)
 }
 fn load_audio_file(

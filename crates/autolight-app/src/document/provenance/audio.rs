@@ -98,6 +98,27 @@ pub struct AudioInputProvenance {
     pub lineage: Arc<[SourceStage]>,
 }
 impl SourceSnapshot {
+    pub(crate) fn from_stage(
+        source: Arc<WaveformSource>,
+        stage: SourceStage,
+        input: Option<&InputSnapshot>,
+    ) -> Self {
+        let previous = input.map_or(&[][..], |i| i.audio.lineage.as_ref());
+        let mut lineage = Vec::with_capacity(previous.len() + 1);
+        lineage.extend_from_slice(previous);
+        lineage.push(stage.clone());
+        Self {
+            source,
+            key: stage.key,
+            name: stage.name,
+            separation: stage.separation,
+            filter: stage.filter,
+            stem: stage.stem,
+            lineage: lineage.into(),
+            applied_input: input.map(InputSnapshot::provenance),
+        }
+    }
+
     pub fn provenance(&self) -> AudioInputProvenance {
         AudioInputProvenance {
             key: self.key,

@@ -88,6 +88,7 @@ fn available_current_and_retained_queries_have_distinct_admission() {
             }),
         )
         .unwrap();
+    assert_filter_lineage(&input.audio, &output);
     let node = Arc::make_mut(&mut layers.test_record_mut(id).unwrap().computation);
     let crate::document::results::ResultData::Audio(audio) = &mut node.data else {
         panic!("audio result expected")
@@ -127,4 +128,23 @@ fn available_current_and_retained_queries_have_distinct_admission() {
     assert!(Arc::ptr_eq(queries.audio_source_ref(id).unwrap(), &output));
     assert_eq!(sources.take_resolve_count(), 0);
     assert!(queries.display_ready(id));
+}
+
+fn assert_filter_lineage(original: &SourceSnapshot, output: &SourceSnapshot) {
+    use crate::document::provenance::audio::AudioInputProvenance;
+    let provenance = output.provenance();
+    assert_eq!(provenance.lineage.len(), 2);
+    assert_eq!(provenance.lineage[0], original.lineage[0]);
+    assert_eq!(provenance.lineage[1].filter, provenance.filter);
+    let mut json = serde_json::to_value(&provenance).unwrap();
+    let restored: AudioInputProvenance = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(restored, provenance);
+
+    json.as_object_mut().unwrap().remove("lineage");
+    let legacy: AudioInputProvenance = serde_json::from_value(json).unwrap();
+    assert!(legacy.lineage.is_empty());
+    assert_eq!(
+        provenance.description(),
+        format!("Original → {}", legacy.description())
+    );
 }

@@ -50,13 +50,12 @@ impl PartialEq for ContentStamp {
     }
 }
 impl Eq for ContentStamp {}
-fn content_digest(path: &Path) -> Result<[u8; 32], String> {
+fn content_digest(mut reader: impl std::io::Read) -> Result<[u8; 32], String> {
     use sha2::{Digest, Sha256};
-    let mut file = File::open(path).map_err(|e| format!("Cannot check audio content: {e}"))?;
     let mut hash = Sha256::new();
     let mut buffer = [0; 65536];
     loop {
-        let n = std::io::Read::read(&mut file, &mut buffer).map_err(|e| e.to_string())?;
+        let n = reader.read(&mut buffer).map_err(|e| e.to_string())?;
         if n == 0 {
             break;
         }
@@ -88,12 +87,19 @@ impl FileVersion {
     /// Unix ctime-only changes may later be accepted after content verification; clones share
     /// that verified-stamp memoization. Size, mtime and file-identity changes remain rejected.
     pub fn capture(path: &Path) -> Result<Self, String> {
+        let mut file = File::open(path).map_err(|e| format!("Cannot check audio version: {e}"))?;
+        Self::capture_file(path, &mut file)
+    }
+
+    /// Hash this descriptor from the start. The decoder rewinds it before probing.
+    pub(crate) fn capture_file(path: &Path, file: &mut File) -> Result<Self, String> {
+        use std::io::Seek;
         #[cfg(test)]
         tests::CAPTURES.with(|n| n.set(n.get() + 1));
-        let file = File::open(path).map_err(|e| format!("Cannot check audio version: {e}"))?;
         let version = Self::from_metadata(&file.metadata().map_err(|e| e.to_string())?);
-        let digest = content_digest(path)?;
-        version.validate(&file, path)?;
+        file.rewind().map_err(|e| e.to_string())?;
+        let digest = content_digest(&mut *file)?;
+        version.validate(file, path)?;
         Ok(version.with_content(digest))
     }
     fn with_content(mut self, digest: [u8; 32]) -> Self {
@@ -139,7 +145,9 @@ impl FileVersion {
                     .lock()
                     .map_err(|_| "Cannot check audio version")?;
                 if *accepted != current {
-                    let digest = content_digest(path)?;
+                    let content =
+                        File::open(path).map_err(|e| format!("Cannot check audio content: {e}"))?;
+                    let digest = content_digest(content)?;
                     let after =
                         Self::from_metadata(&std::fs::metadata(path).map_err(|e| e.to_string())?);
                     if digest != stamp.digest || after != current {

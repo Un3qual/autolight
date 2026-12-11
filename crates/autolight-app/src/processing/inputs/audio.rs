@@ -16,31 +16,18 @@ impl AudioSources {
     }
     pub fn set_original(&mut self, track: u64, source: Arc<WaveformSource>) {
         self.generation += 1;
-        self.original = Some(Arc::new(SourceSnapshot {
+        let stage = SourceStage {
             key: SourceKey {
                 track,
                 provider: AudioInput::Original,
                 generation: self.generation,
             },
             name: "Original".into(),
-            source,
             separation: None,
             filter: None,
             stem: None,
-            lineage: vec![SourceStage {
-                key: SourceKey {
-                    track,
-                    provider: AudioInput::Original,
-                    generation: self.generation,
-                },
-                name: "Original".into(),
-                separation: None,
-                filter: None,
-                stem: None,
-            }]
-            .into(),
-            applied_input: None,
-        }));
+        };
+        self.original = Some(Arc::new(SourceSnapshot::from_stage(source, stage, None)));
     }
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn record_resolution(&self) {
@@ -90,26 +77,18 @@ impl AudioSources {
             ProcessingMetadata::Separation(m) => (Some(m), None, None),
             ProcessingMetadata::FrequencyFilter(m) => (None, Some(m), None),
         };
-        let name = layer.label();
-        let mut lineage = input.audio.lineage.to_vec();
-        lineage.push(SourceStage {
+        let stage = SourceStage {
             key,
-            name: name.clone(),
-            separation: separation.clone(),
-            filter: filter.clone(),
-            stem: stem.clone(),
-        });
-        let snapshot = Arc::new(SourceSnapshot {
-            key,
-            name,
-            source,
+            name: layer.label(),
             separation,
             filter,
             stem,
-            lineage: lineage.into(),
-            applied_input: Some(input.provenance()),
-        });
-        Ok(snapshot)
+        };
+        Ok(Arc::new(SourceSnapshot::from_stage(
+            source,
+            stage,
+            Some(input),
+        )))
     }
 }
 

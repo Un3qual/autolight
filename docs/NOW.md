@@ -6,15 +6,15 @@
 
 **Changed**
 
-- Region options are built on open. Selectors share their labels and typed values. Section moves and merges share the edit path and rounded no-ops keep the committed result. Removed redundant clones from inspector interactions.
+- Audio import hashes the validated decoder handle and retains path and identity checks. Original and processed snapshots now build lineage through one stage constructor. Serialized provenance stays compatible.
 
 **Verification**
 
-- Strict workspace Clippy and 51 selected locked release GPUI tests passed. Three opt-in tests were ignored. Coverage includes menu construction counts, selector round trips and section result identity.
+- 224 locked release audio and app tests passed with 3 ignored. The extended missing-lineage test passed on rerun. Workspace formatting, strict Clippy and rustdoc passed.
 
 **Blockers** — None.
 
-**Next batch** — Reuse the import file handle and consolidate provenance stage construction.
+**Next batch** — Finish the workspace release tests, native playback smoke check, GPUI release build and evidence handoff.
 
 **Notes for the next agent**
 
