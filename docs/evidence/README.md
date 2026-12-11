@@ -54,6 +54,24 @@ Accepted queued completions went from three captured-origin walks to one. Whole 
 
 The named release probes remain in the appropriate crates. Examples include `queued_lease_timing`, `queued_completion_timing`, `queued_admission_timing`, `spectrogram_plan_timing`, `spectrogram_demand_reuse_timing`, `stem_mix_handoff_timing`, `history_restore_timing`, `pcm_resample_timing`, `playback_boundary_comparison`, `playback_session_timing`, `inspector_performance`, `deep_audio_graph_comparison`, `energy_preparation_timing` and `raw_tile_setup_timing`. Run a named probe by itself in a locked release test build with `--ignored --nocapture`. Compare the workload and prerequisites before using its timing.
 
+## Rust review follow-up
+
+The [Rust review](../audits/2026-12-11-rust-review.md) maps the changes to their commits. These checks used an Apple M1 Max, macOS arm64 and Rust 1.95.0.
+
+**Layer drag layout.** At `2582731a` an optimized probe compared two paths on the same tree, alternating order for 17 pairs of 500 iterations after warmup. Each moved Energy to the last child position, revealed the destination and obtained visible headers. With 128 EQ layers added as Audio children, the median was 21.742 µs per full clone and move versus 15.028 µs per header projection. With the filters in a chain and the deepest filter as destination, medians were 13.448 and 2.991 µs. The two paths returned identical headers in both cases. This measured layout preparation in isolation. The GPUI test separately counts one destination build during same-gap jitter and a second on crossing.
+
+**Filtered cue acceptance.** Optimized app sources from `0113595c` and `b256c2aa` used the same release dependencies and the GPUI test allocator counter. Three runs per version gave the same totals. The probe prepared and accepted 10,000 distinct scored peaks through one Beat Filter, then repeated the selection. All detected times and parent indices matched. Both versions rejected a mixed valid and zero-length range batch before inserting anything.
+
+| Operation | Allocation calls before → after | Requested bytes before → after |
+| --- | --- | --- |
+| First acceptance | 60,051 → 40,039 | 24,953,994 → 17,469,082 |
+| Duplicate retry, zero insertions | 20,024 → 20,025 | 9,293,594 → 9,223,594 |
+| Invalid range batch | 0 → 0 | 0 → 0 |
+
+Counts include reallocations on the calling thread. The retry uses one extra allocation for the selection mask. These totals measure cumulative requests, independent of peak live memory.
+
+**Playback.** The paused EQ probe in [finding 4](../audits/2026-12-11-rust-review.md#4-paused-eq-can-keep-the-worker-awake) observed zero extra worker publications with `05936d10` and received the latest revision on resume. At `b1b344a4` the silent native playback check passed twice on stereo output at 96 kHz with a 512-frame buffer. Both runs reported zero stream errors and zero EQ capture drops. The test leaves the visualizer unread. Its bounded capture queue dropped 22 blocks during the first run and 18 in the isolated rerun. This counter tracks visualizer data only. The smoke test covers startup, EQ changes, seek, pause and source replacement. It provides no listening or UI responsiveness assessment.
+
 ## Other GPUI architecture work
 
 The seven-app review of OpenLogi, disktree, Zedis, Navop, Wake, Ghostex and BongoCat favored small ownership changes and existing framework controls where interaction contracts fit. It put common curve/result operations first, followed by ordinary menu activation and source-stage metadata, then restore compatibility with dedicated equivalence checks. Fixed EQ controls or capture/export-only diagnostics would change user or developer workflows. Typed detector drafts remained exploratory. These were source-based proposals, and the later audit measured its implemented changes separately. The proposed node model has its own [design note](../design/node-processing.md).

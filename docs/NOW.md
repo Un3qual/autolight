@@ -2,20 +2,22 @@
 
 ## Handoff
 
-**Status** — In progress. [Rust audit follow-up](audits/2026-12-11-rust-review.md)
+**Status** — Complete. [Rust audit follow-up](audits/2026-12-11-rust-review.md) through `b1b344a4` across all six crates.
 
 **Changed**
 
-- Audio import hashes the validated decoder handle and retains path and identity checks. Original and processed snapshots now build lineage through one stage constructor. Serialized provenance stays compatible.
+- Fixed terminal playback, frame-aligned seeks, paused EQ polling, cue counts, stale and incompatible publication, undispatched stem work, Density readiness, nested regions and cancellation tests.
+- Simplified decoder ownership, cue insertion, drag previews, record access, inspector choices, section edits, job cleanup, audio import and provenance construction.
 
 **Verification**
 
-- 224 locked release audio and app tests passed with 3 ignored. The extended missing-lineage test passed on rerun. Workspace formatting, strict Clippy and rustdoc passed.
+- The [workspace gates](PROCESS.md#verification) passed. The locked release suite passed 1,204 tests with 44 ignored, using normal temporary-directory access for Core ML. Formatting, strict Clippy, rustdoc, the GPUI release build and whitespace checks passed.
+- The silent native playback test passed twice. [Focused evidence](evidence/README.md#rust-review-follow-up) covers drag layout, allocation counts and playback diagnostics. No full-song corpus or visual smoothness assessment was run.
 
 **Blockers** — None.
 
-**Next batch** — Finish the workspace release tests, native playback smoke check, GPUI release build and evidence handoff.
+**Next batch** — Review the audit fixes for integration. No new [roadmap](ROADMAP.md) feature is selected.
 
 **Notes for the next agent**
 
-[Engineering evidence](evidence/README.md) and the [node-processing proposal](design/node-processing.md) remain available. Product scope is unchanged.
+Headless worker callers now use [checked publication](ARCHITECTURE.md#document-and-processing). Consume the completion before editing or awaiting. The serialized audio provenance layout is unchanged.

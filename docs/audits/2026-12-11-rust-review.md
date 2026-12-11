@@ -1,5 +1,21 @@
 # Autolight Rust code review · 11 December 2026
 
+**Follow-up completed at `b1b344a4`.** The review below records the original behavior, proposed repairs and line numbers at `473a3445`. The following commits cover the nine reproduced findings and seven simplification groups.
+
+| Findings | Commit | Change |
+| --- | --- | --- |
+| 1, 2, 4, 10 | `05936d10` | Drain the last frame, preserve frame-aligned seeks, stop paused EQ polling and keep decoder errors on the worker. |
+| 6, 8, 9 | `0113595c` | Reject undispatched stem work, resolve nested regions and cancel detector tests at known progress. |
+| 3, 14 | `b256c2aa` | Count distinct suggestions by selected index and move prepared provenance into cues. |
+| 5, 7, 16 | `b350095d` | Check completions in the headless app, align Density readiness with demand and initialize job kinds consistently. |
+| 11, 12, 16 | `2582731a` | Project drag layouts, reuse destinations and borrowed records, retire jobs once and allocate IDs directly. |
+| 13, 15 | `d1d7a0d0` | Defer Region Filter choices, share typed options and section edits, and remove four redundant clones. |
+| 16 | `b1b344a4` | Hash the open import descriptor and build snapshots from a single stage definition. |
+
+See the [publication API](../ARCHITECTURE.md#document-and-processing) and [follow-up evidence](../evidence/README.md#rust-review-follow-up). The serialized lineage layout and legacy description fallback remain compatible. Appending a stage still copies the previous stages. A different storage model would need evidence from deep processing chains. Style-only rewrites and a permanent layer index were left out.
+
+## Original assessment
+
 Reviewed [`473a3445`](https://github.com/Un3qual/autolight/commit/473a344590a72ef51f105c20fa3e055daa5d8717), the merge of #16. This review covers the six Rust crates. It inventories all 495 Rust files under `crates/`, runs workspace checks and traces selected paths from callers to storage, workers and consumers. It does not claim line-by-line coverage.
 
 **Fix the callback's terminal read first.** In five forced mixer runs, the player emptied one frame early and the transport still reported playback. The smallest independent cleanup is removing the lock around the worker's own decoder error.
