@@ -85,7 +85,7 @@ impl Output {
     fn install(self, layers: &mut Layers, id: LayerId) -> bool {
         match self {
             Self::Curve(output) => {
-                output.matches_layer(id.kind()) && install(layers.curve_result_mut(&id), output)
+                output.source.kind() == id.kind() && install(layers.curve_result_mut(&id), output)
             }
             Self::Beats(output) => install(
                 layers.analysis_result_mut(&id).map(|s| &mut s.completed),

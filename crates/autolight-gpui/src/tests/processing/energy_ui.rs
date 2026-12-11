@@ -110,8 +110,8 @@ fn grid_visibility_allows_beat_and_bar_energy_analysis_while_hidden(cx: &mut Tes
                         v.jobs.get(&LayerId::Energy).unwrap().message
                     )
                 });
-            assert_eq!(output.config().aggregation, aggregation);
-            assert_eq!(output.applied_grid(), Some(v.grid));
+            assert_eq!(output.energy().unwrap().config.aggregation, aggregation);
+            assert_eq!(output.energy().unwrap().grid, Some(v.grid));
             assert!(
                 v.numeric_controls_for(LayerId::Energy)
                     .unwrap()
@@ -188,8 +188,8 @@ fn energy_method_controls_rederive_cached_features_only_in_the_selected_instance
                 .output
                 .as_ref()
                 .unwrap();
-            assert_eq!(own.config().method, method);
-            assert!(Arc::ptr_eq(own.features(), &features));
+            assert_eq!(own.energy().unwrap().config.method, method);
+            assert!(Arc::ptr_eq(own.features().unwrap(), &features));
             assert_eq!(
                 v.layers
                     .energy_result(&LayerId::Energy)
@@ -197,7 +197,9 @@ fn energy_method_controls_rederive_cached_features_only_in_the_selected_instance
                     .output
                     .as_ref()
                     .unwrap()
-                    .config()
+                    .energy()
+                    .unwrap()
+                    .config
                     .method,
                 Method::Rms
             );
@@ -218,7 +220,9 @@ fn energy_method_controls_rederive_cached_features_only_in_the_selected_instance
                     .output
                     .as_ref()
                     .unwrap()
-                    .config()
+                    .energy()
+                    .unwrap()
+                    .config
                     .aggregation,
                 Aggregation::Time
             );
@@ -233,7 +237,9 @@ fn energy_method_controls_rederive_cached_features_only_in_the_selected_instance
                 .output
                 .as_ref()
                 .unwrap()
-                .config()
+                .energy()
+                .unwrap()
+                .config
                 .aggregation,
             Aggregation::Bar
         )

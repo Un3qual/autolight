@@ -80,7 +80,9 @@ impl<'a> Invalidation<'a> {
                     job.message = None;
                 }
             }
-            if let Some(state) = layers.descriptors_result_mut(&id) {
+            if id.kind().is_descriptor()
+                && let Some(state) = layers.curve_result_mut(&id)
+            {
                 state.output = None;
             }
             if (signal || self.policy == AuditionInvalidation::Fallback)

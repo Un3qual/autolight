@@ -84,7 +84,9 @@ fn curve_input_energy_captures_applied_config_and_grid(cx: &mut TestAppContext) 
                 .output
                 .as_ref()
                 .unwrap()
-                .applied_grid(),
+                .energy()
+                .unwrap()
+                .grid,
             Some(grid)
         );
         let copy_binding = InputBinding {

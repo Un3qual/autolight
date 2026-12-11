@@ -242,6 +242,7 @@ fn nested_analysis_all_families_and_cache(cx: &mut TestAppContext) {
                             .as_ref()
                             .unwrap()
                             .features()
+                            .unwrap()
                             .powers(),
                         direct_energy.powers()
                     ),
@@ -261,7 +262,7 @@ fn nested_analysis_all_families_and_cache(cx: &mut TestAppContext) {
                             .as_ref()
                             .unwrap();
                         assert!(Arc::ptr_eq(output.root_curve().1, &energy.curve));
-                        assert_eq!(energy.features().powers(), direct_energy.powers());
+                        assert_eq!(energy.features().unwrap().powers(), direct_energy.powers());
                     }
                     LayerKind::Events => assert_eq!(
                         v.layers

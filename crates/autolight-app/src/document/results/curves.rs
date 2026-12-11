@@ -1,98 +1,135 @@
+use super::descriptors::EventSeriesInput;
 use crate::document::{
-    provenance::{audio::AudioInputProvenance, curves::CurveProducerSettings},
-    results::descriptors::Basis,
+    layers::LayerKind,
+    provenance::{
+        audio::AudioInputProvenance, curves::CurveProducerSettings, events::EventSnapshot,
+    },
+    settings::descriptors::Settings,
 };
-use autolight_analysis::signal_curve::SignalCurve;
-use std::sync::Arc;
+use autolight_analysis::{
+    beat_grid::BeatGrid,
+    energy_detection::methods,
+    signal_curve::SignalCurve,
+    signal_descriptors::{BalanceConfig, DensityConfig},
+};
+use std::sync::{Arc, atomic::AtomicBool};
+
 #[derive(Clone)]
 pub struct CurveAnalysis {
     pub audio_input: Option<AudioInputProvenance>,
-    pub producer: CurveProducerSettings,
     pub curve: Arc<SignalCurve>,
-    pub basis: Basis,
+    pub source: CurveSource,
 }
-impl CurveAnalysis {
-    pub(crate) fn matches_layer(&self, kind: crate::layers::LayerKind) -> bool {
-        use crate::{document::settings::descriptors::Settings, layers::LayerKind};
-        use CurveProducerSettings as Producer;
-        matches!(
-            (kind, &self.producer, &self.basis),
-            (LayerKind::Energy, Producer::Energy { .. }, Basis::Audio(_))
-                | (
-                    LayerKind::OnsetStrength,
-                    Producer::OnsetStrength { .. },
-                    Basis::Strength
-                )
-                | (
-                    LayerKind::Density,
-                    Producer::Descriptor {
-                        settings: Settings::Density(_),
-                        events: Some(_)
-                    },
-                    Basis::Density(_)
-                )
-                | (
-                    LayerKind::FrequencyBalance,
-                    Producer::Descriptor {
-                        settings: Settings::Balance(_),
-                        events: None
-                    },
-                    Basis::Audio(_)
-                )
-        )
+
+#[derive(Clone)]
+pub enum CurveSource {
+    Strength {
+        processor: &'static str,
+        version: &'static str,
+    },
+    Energy(Energy),
+    Density {
+        events: EventSnapshot,
+        config: DensityConfig,
+        series: Arc<EventSeriesInput>,
+    },
+    Balance {
+        features: Arc<methods::Profile>,
+        config: BalanceConfig,
+    },
+}
+
+#[derive(Clone)]
+pub struct Energy {
+    pub features: Arc<methods::Profile>,
+    pub config: methods::Config,
+    pub grid: Option<BeatGrid>,
+}
+
+impl CurveSource {
+    pub fn kind(&self) -> LayerKind {
+        match self {
+            Self::Strength { .. } => LayerKind::OnsetStrength,
+            Self::Energy(_) => LayerKind::Energy,
+            Self::Density { .. } => LayerKind::Density,
+            Self::Balance { .. } => LayerKind::FrequencyBalance,
+        }
     }
+
+    /// Project only the serializable stamp when a downstream input is captured.
+    pub(crate) fn producer(&self) -> CurveProducerSettings {
+        match self {
+            Self::Strength { processor, version } => CurveProducerSettings::OnsetStrength {
+                processor: (*processor).into(),
+                version: (*version).into(),
+            },
+            Self::Energy(e) => CurveProducerSettings::Energy {
+                config: e.config,
+                grid: e.grid,
+            },
+            Self::Density { config, series, .. } => CurveProducerSettings::Descriptor {
+                settings: Settings::Density(*config),
+                events: Some(series.clone()),
+            },
+            Self::Balance { config, .. } => CurveProducerSettings::Descriptor {
+                settings: Settings::Balance(*config),
+                events: None,
+            },
+        }
+    }
+}
+
+impl CurveAnalysis {
     pub fn strength(audio_input: Option<AudioInputProvenance>, curve: Arc<SignalCurve>) -> Self {
         Self {
             audio_input,
             curve,
-            basis: Basis::Strength,
-            producer: CurveProducerSettings::OnsetStrength {
-                processor: crate::document::layers::LayerKind::OnsetStrength
-                    .processor()
-                    .into(),
-                version: autolight_analysis::onset_detection::VERSION.into(),
+            source: CurveSource::Strength {
+                processor: LayerKind::OnsetStrength.processor(),
+                version: autolight_analysis::onset_detection::VERSION,
             },
         }
     }
-    pub fn config(&self) -> autolight_analysis::energy_detection::methods::Config {
-        let CurveProducerSettings::Energy { config, .. } = self.producer else {
-            unreachable!("energy result")
-        };
-        config
+
+    pub fn energy(&self) -> Option<&Energy> {
+        match &self.source {
+            CurveSource::Energy(e) => Some(e),
+            _ => None,
+        }
     }
-    pub fn applied_grid(&self) -> Option<autolight_analysis::beat_grid::BeatGrid> {
-        let CurveProducerSettings::Energy { grid, .. } = self.producer else {
-            unreachable!("energy result")
-        };
-        grid
+
+    pub fn features(&self) -> Option<&Arc<methods::Profile>> {
+        match &self.source {
+            CurveSource::Energy(Energy { features, .. })
+            | CurveSource::Balance { features, .. } => Some(features),
+            _ => None,
+        }
     }
-    pub fn features(&self) -> &Arc<autolight_analysis::energy_detection::methods::Profile> {
-        let Basis::Audio(features) = &self.basis else {
-            unreachable!("audio features")
-        };
-        features
+
+    pub fn descriptor_settings(&self) -> Option<Settings> {
+        match &self.source {
+            CurveSource::Density { config, .. } => Some(Settings::Density(*config)),
+            CurveSource::Balance { config, .. } => Some(Settings::Balance(*config)),
+            _ => None,
+        }
     }
-    pub fn settings(&self) -> crate::document::settings::descriptors::Settings {
-        let CurveProducerSettings::Descriptor { settings, .. } = self.producer else {
-            unreachable!("descriptor result")
-        };
-        settings
-    }
+
     pub fn from_features(
-        features: Arc<autolight_analysis::energy_detection::methods::Profile>,
-        config: autolight_analysis::energy_detection::methods::Config,
-        grid: Option<autolight_analysis::beat_grid::BeatGrid>,
-        cancel: &std::sync::atomic::AtomicBool,
+        features: Arc<methods::Profile>,
+        config: methods::Config,
+        grid: Option<BeatGrid>,
+        cancel: &AtomicBool,
     ) -> Result<Self, String> {
         let curve = Arc::new(features.derive(config, grid, cancel)?);
-        let grid = grid.filter(|_| {
-            config.aggregation != autolight_analysis::energy_detection::methods::Aggregation::Time
-        });
+        let grid = grid.filter(|_| config.aggregation != methods::Aggregation::Time);
         Ok(Self {
             audio_input: None,
             curve,
-            producer: CurveProducerSettings::Energy { config, grid },
-            basis: Basis::Audio(features),
+            source: CurveSource::Energy(Energy {
+                config,
+                grid,
+                features,
+            }),
         })
     }
 }

@@ -7,9 +7,10 @@ impl Basis {
             Self::Eq { settings, .. } => v.layers.eq(id) == Some(settings),
             Self::Curve(crate::processing::curves::Request::Energy { features, .. }) => v
                 .layers
-                .energy_result(&id)
+                .curve_result(&id)
                 .and_then(|s| s.output.as_ref())
-                .is_some_and(|o| Arc::ptr_eq(features, o.features())),
+                .and_then(|o| o.energy())
+                .is_some_and(|e| Arc::ptr_eq(features, &e.features)),
             Self::Events { .. } | Self::Curve(_) => true,
             Self::Sections { analysis, .. } => v
                 .layers

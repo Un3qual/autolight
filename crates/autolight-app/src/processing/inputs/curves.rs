@@ -1,3 +1,4 @@
+use crate::document::results::curves::CurveSource;
 use crate::processing::inputs::Queries;
 use crate::{
     layers::{InputBinding, LayerId},
@@ -14,7 +15,7 @@ pub struct CurveRef<'a> {
     run: u64,
     curve: &'a Arc<SignalCurve>,
     applied: &'a AudioInputProvenance,
-    producer: CurveProducerSettings,
+    source: &'a CurveSource,
 }
 
 impl<'a> Queries<'a> {
@@ -61,7 +62,7 @@ impl<'a> Queries<'a> {
             run: state.run,
             curve: &output.curve,
             applied,
-            producer: output.producer.clone(),
+            source: &output.source,
         })
     }
 }
@@ -87,7 +88,7 @@ impl CurveRef<'_> {
                 parent_binding: self.parent_binding,
                 parent_run: self.run,
                 audio_input,
-                producer: self.producer,
+                producer: self.source.producer(),
             }),
             curve: self.curve.clone(),
         }

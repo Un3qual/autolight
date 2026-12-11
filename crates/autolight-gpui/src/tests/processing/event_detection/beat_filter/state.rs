@@ -548,7 +548,9 @@ fn beat_filter_state_cancelled_energy_debounce_recovers_chain(cx: &mut TestAppCo
                 .output
                 .as_ref()
                 .unwrap()
-                .config()
+                .energy()
+                .unwrap()
+                .config
                 .smoothing_seconds;
             v.set_numeric_value(LayerId::Energy, "smoothing", smoothing + 1.0, cx);
             v.queue_live_update(LayerId::Energy, false, cx).unwrap();

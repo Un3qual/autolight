@@ -3,7 +3,9 @@ use crate::{
     app::workspace::Workspace,
     document::settings::Settings,
     layers::{LayerId, LayerKind},
-    processing::{energy_detection, graph::Change, jobs::Run, signal_descriptors::Basis},
+    processing::{
+        energy_detection, graph::Change, jobs::Run, signal_descriptors::Settings as Descriptor,
+    },
 };
 use gpui_kit::{Context, Window};
 use std::sync::{Arc, atomic::Ordering};
@@ -128,11 +130,10 @@ impl Workspace {
                             config,
                             grid: recipe.grid,
                         },
-                        Settings::Descriptor(settings) => Request::Descriptor {
-                            basis: Basis::Audio(features),
-                            settings,
-                        },
-                        _ => unreachable!("audio curve producer"),
+                        Settings::Descriptor(Descriptor::Balance(config)) => {
+                            Request::Balance { features, config }
+                        }
+                        _ => return Err("Incompatible audio curve settings".into()),
                     }
                 };
                 let output = request.derive(&input, &cancel)?;

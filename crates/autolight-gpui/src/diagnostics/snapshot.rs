@@ -1,5 +1,5 @@
 use super::{capture::Snapshot, process};
-use crate::app::workspace::Workspace;
+use crate::{app::workspace::Workspace, layers::LayerKind};
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, HashSet},
@@ -78,16 +78,14 @@ pub(super) fn collect(v: &Workspace, process: process::Reading, _cx: &gpui_kit::
         {
             waveform_bytes += waveform_bytes_for(&s.source);
         }
-        let curve = v
+        if matches!(
+            layer.id.kind(),
+            LayerKind::Energy | LayerKind::OnsetStrength
+        ) && let Some(curve) = v
             .layers
-            .energy_result(&layer.id)
-            .and_then(|s| s.output.as_ref().map(|o| &o.curve))
-            .or_else(|| {
-                v.layers
-                    .onset_strength_result(&layer.id)
-                    .and_then(|s| s.output.as_ref().map(|o| &o.curve))
-            });
-        if let Some(curve) = curve
+            .curve_result(&layer.id)
+            .and_then(|s| s.output.as_ref())
+            .map(|o| &o.curve)
             && curves.insert(std::sync::Arc::as_ptr(curve) as usize)
         {
             curve_sample_bytes += curve.values().len() * 4;

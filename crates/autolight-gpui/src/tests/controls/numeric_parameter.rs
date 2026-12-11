@@ -94,7 +94,9 @@ fn numeric_parameter_double_click_commits_exact_value_and_updates_energy(
                 .output
                 .as_ref()
                 .unwrap()
-                .config()
+                .energy()
+                .unwrap()
+                .config
                 .smoothing_seconds,
             0.375
         );

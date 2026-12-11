@@ -142,7 +142,10 @@ fn live_settings_grid_cancellation_rederives_published_preview(cx: &mut TestAppC
                 original.curve.values(),
                 "{cancellation}"
             );
-            assert!(Arc::ptr_eq(result.features(), original.features()));
+            assert!(Arc::ptr_eq(
+                result.features().unwrap(),
+                original.features().unwrap()
+            ));
         });
         cx.simulate_mouse_up(moved, MouseButton::Left, Modifiers::default());
     }
@@ -174,7 +177,9 @@ fn grid_visibility_keeps_full_and_live_energy_scans_current(cx: &mut TestAppCont
                 .output
                 .as_ref()
                 .unwrap()
-                .applied_grid(),
+                .energy()
+                .unwrap()
+                .grid,
             Some(v.grid)
         );
         assert!(
@@ -217,8 +222,8 @@ fn grid_visibility_keeps_full_and_live_energy_scans_current(cx: &mut TestAppCont
             .output
             .as_ref()
             .unwrap();
-        assert_eq!(output.config().smoothing_seconds, 0.4);
-        assert_eq!(output.applied_grid(), Some(v.grid));
+        assert_eq!(output.energy().unwrap().config.smoothing_seconds, 0.4);
+        assert_eq!(output.energy().unwrap().grid, Some(v.grid));
         assert!(!v.input_stale(LayerId::Changes));
     });
 }

@@ -280,6 +280,7 @@ fn live_settings_pending_full_scan_uses_the_new_feature_cache(cx: &mut TestAppCo
             .as_ref()
             .unwrap()
             .features()
+            .unwrap()
             .clone()
     });
     cx.update(|w, cx| {
@@ -300,8 +301,11 @@ fn live_settings_pending_full_scan_uses_the_new_feature_cache(cx: &mut TestAppCo
             .as_ref()
             .unwrap();
         assert_eq!(v.layers.energy_result(&LayerId::Energy).unwrap().run, 3);
-        assert!(!Arc::ptr_eq(&old, result.features()));
-        assert_eq!(result.config().aggregation, methods::Aggregation::Beat);
+        assert!(!Arc::ptr_eq(&old, result.features().unwrap()));
+        assert_eq!(
+            result.energy().unwrap().config.aggregation,
+            methods::Aggregation::Beat
+        );
         assert!((result.curve.values()[9] - result.curve.values()[10]).abs() < 1e-5);
         assert!((result.curve.values()[12] - result.curve.values()[11]).abs() > 0.01);
     });

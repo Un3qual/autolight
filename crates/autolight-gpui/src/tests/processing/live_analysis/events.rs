@@ -131,7 +131,7 @@ fn live_settings_parameter_effects_and_cached_features(cx: &mut TestAppContext) 
             .output
             .as_ref()
             .unwrap();
-        (o.features().clone(), o.curve.values().to_vec())
+        (o.features().unwrap().clone(), o.curve.values().to_vec())
     });
     cx.update(|_w, cx| {
         view.update(cx, |v, cx| {
@@ -151,9 +151,9 @@ fn live_settings_parameter_effects_and_cached_features(cx: &mut TestAppContext) 
             .output
             .as_ref()
             .unwrap();
-        assert!(Arc::ptr_eq(&features, o.features()));
+        assert!(Arc::ptr_eq(&features, o.features().unwrap()));
         assert_ne!(o.curve.values(), before);
-        assert_eq!(o.config().release_seconds, 3.0);
+        assert_eq!(o.energy().unwrap().config.release_seconds, 3.0);
     });
     let last = view.read_with(cx, |v, _| {
         v.layers
@@ -198,8 +198,8 @@ fn live_settings_parameter_effects_and_cached_features(cx: &mut TestAppContext) 
             .output
             .as_ref()
             .unwrap();
-        assert_eq!(o.config().band_weights, [1.0, 0.0, 0.0]);
-        assert!(Arc::ptr_eq(&features, o.features()));
+        assert_eq!(o.energy().unwrap().config.band_weights, [1.0, 0.0, 0.0]);
+        assert!(Arc::ptr_eq(&features, o.features().unwrap()));
     });
 }
 

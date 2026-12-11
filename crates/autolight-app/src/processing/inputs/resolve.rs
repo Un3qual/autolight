@@ -134,10 +134,12 @@ impl Queries<'_> {
         id: LayerId,
         output: &crate::document::results::curves::CurveAnalysis,
     ) -> bool {
-        self.layers
-            .descriptors_result(&id)
-            .and_then(|s| s.output.as_ref())
-            .is_some_and(|o| std::ptr::eq(o.as_ref(), output))
+        id.kind().is_descriptor()
+            && self
+                .layers
+                .curve_result(&id)
+                .and_then(|s| s.output.as_ref())
+                .is_some_and(|o| std::ptr::eq(o.as_ref(), output))
             && self.computation_current(id)
     }
 }

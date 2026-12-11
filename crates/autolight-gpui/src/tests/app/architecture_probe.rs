@@ -312,7 +312,8 @@ fn duplicate_completed_results_keep_identity_provenance_and_cached_sets(cx: &mut
                             .output
                             .as_ref()
                             .unwrap()
-                            .features(),
+                            .features()
+                            .unwrap(),
                         v.layers
                             .energy_result(&copy)
                             .unwrap()
@@ -320,6 +321,7 @@ fn duplicate_completed_results_keep_identity_provenance_and_cached_sets(cx: &mut
                             .as_ref()
                             .unwrap()
                             .features()
+                            .unwrap()
                     ));
                     let child = v
                         .layers

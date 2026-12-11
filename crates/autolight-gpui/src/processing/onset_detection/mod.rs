@@ -12,16 +12,11 @@ impl Workspace {
         &self,
         input: &crate::processing::inputs::audio::InputSnapshot,
     ) -> Option<Arc<Strength>> {
-        self.layers.onset_strength_results().find_map(|(_, state)| {
-            state
-                .output
-                .as_ref()
-                .filter(|o| {
-                    o.audio_input
-                        .as_ref()
-                        .is_some_and(|p| p.key == input.audio.key)
-                })
-                .map(|o| o.curve.clone())
+        self.layers.curve_results().find_map(|(_, state)| {
+            let output = state.output.as_ref()?;
+            (output.source.kind() == LayerKind::OnsetStrength
+                && output.audio_input.as_ref()?.key == input.audio.key)
+                .then(|| output.curve.clone())
         })
     }
 

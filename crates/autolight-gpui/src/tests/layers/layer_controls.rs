@@ -197,7 +197,7 @@ fn every_layer_type_supports_add_duplicate_remove_without_aliasing(cx: &mut Test
                         assert_eq!(v.numeric_value(first, "minimum", cx), 8.0);
                     }
                     LayerKind::Density | LayerKind::FrequencyBalance => {
-                        assert!(v.layers.descriptors_result(&second).is_some());
+                        assert!(v.layers.curve_result(&second).is_some());
                         assert!(v.numeric_controls_for(second).is_some());
                     }
                     LayerKind::Energy => {

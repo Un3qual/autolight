@@ -116,16 +116,21 @@ impl<'a> Queries<'a> {
         input_matches
             && match &node.data {
                 crate::document::results::ResultData::Curve(s) => {
-                    s.output.as_ref().is_some_and(|o| match &o.producer {
-                        crate::processing::inputs::curves::CurveProducerSettings::Energy {
-                            config,
-                            ..
-                        } => self.jobs.intent_matches(id, Intent::Energy(*config)),
-                        crate::processing::inputs::curves::CurveProducerSettings::Descriptor {
-                            settings,
-                            ..
-                        } => self.jobs.intent_matches(id, Intent::Descriptor(*settings)),
-                        _ => true,
+                    use crate::document::{
+                        results::curves::CurveSource, settings::descriptors::Settings,
+                    };
+                    s.output.as_ref().is_some_and(|o| {
+                        let intent = match &o.source {
+                            CurveSource::Strength { .. } => return true,
+                            CurveSource::Energy(e) => Intent::Energy(e.config),
+                            CurveSource::Density { config, .. } => {
+                                Intent::Descriptor(Settings::Density(*config))
+                            }
+                            CurveSource::Balance { config, .. } => {
+                                Intent::Descriptor(Settings::Balance(*config))
+                            }
+                        };
+                        self.jobs.intent_matches(id, intent)
                     })
                 }
                 crate::document::results::ResultData::Events(s) => s

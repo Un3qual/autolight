@@ -194,7 +194,9 @@ fn pending_copy(cx: &mut TestAppContext, parent: bool, flush: bool) {
                     .output
                     .as_ref()
                     .unwrap()
-                    .config()
+                    .energy()
+                    .unwrap()
+                    .config
                     .method,
                 Method::Envelope
             );

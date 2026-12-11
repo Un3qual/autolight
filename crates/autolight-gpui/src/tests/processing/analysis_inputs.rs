@@ -308,6 +308,7 @@ fn analysis_inputs_real_components_reach_all_three_families_and_cached_apply_is_
                 .as_ref()
                 .unwrap()
                 .features()
+                .unwrap()
                 .clone()
         });
         assert_eq!(features.powers(), energy.powers());
@@ -359,7 +360,8 @@ fn analysis_inputs_real_components_reach_all_three_families_and_cached_apply_is_
                     .output
                     .as_ref()
                     .unwrap()
-                    .features(),
+                    .features()
+                    .unwrap(),
             )
         }));
     }
@@ -629,8 +631,9 @@ fn analysis_inputs_late_job_is_discarded_and_new_generation_forces_decode(cx: &m
                 .output
                 .as_ref()
                 .unwrap()
-                .features(),
-            old.features(),
+                .features()
+                .unwrap(),
+            old.features().unwrap(),
         )
     }));
     cx.update(|w, cx| {

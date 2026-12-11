@@ -705,13 +705,7 @@ fn region_filter_state_diamond_invalidation_preserves_feedback_and_unrelated_out
             .output
             .clone()
             .unwrap();
-        assert!(
-            v.layers
-                .descriptors_result(&density)
-                .unwrap()
-                .output
-                .is_some()
-        );
+        assert!(v.layers.curve_result(&density).unwrap().output.is_some());
         v.jobs.get_mut(&first).unwrap().message = Some("Secondary input changed".into());
         v.jobs.get_mut(&second).unwrap().message = Some("Old descendant feedback".into());
         v.jobs.get_mut(&density).unwrap().message = Some("Old descendant feedback".into());
@@ -726,13 +720,7 @@ fn region_filter_state_diamond_invalidation_preserves_feedback_and_unrelated_out
                 "{id:?}"
             );
         }
-        assert!(
-            v.layers
-                .descriptors_result(&density)
-                .unwrap()
-                .output
-                .is_none()
-        );
+        assert!(v.layers.curve_result(&density).unwrap().output.is_none());
         assert_eq!(
             v.jobs.get(&first).unwrap().message.as_deref(),
             Some("Secondary input changed")
@@ -763,7 +751,7 @@ fn region_filter_state_diamond_invalidation_preserves_feedback_and_unrelated_out
         assert_eq!(times(v, second), vec![2.5, 9.5]);
         let output = v
             .layers
-            .descriptors_result(&density)
+            .curve_result(&density)
             .unwrap()
             .output
             .as_ref()
@@ -789,13 +777,7 @@ fn invalidate_overlapping_branch(
     view.update(cx, |v, cx| {
         let ids = [events, regions, filter, density];
         let generations = ids.map(|id| v.jobs.generation(id));
-        assert!(
-            v.layers
-                .descriptors_result(&density)
-                .unwrap()
-                .output
-                .is_some()
-        );
+        assert!(v.layers.curve_result(&density).unwrap().output.is_some());
         v.jobs.get_mut(&filter).unwrap().message = Some("Secondary input changed".into());
         v.jobs.get_mut(&density).unwrap().message = Some("Old descendant feedback".into());
         v.invalidate_branch_with_policy(LayerId::Audio, false, policy, cx);
@@ -813,13 +795,7 @@ fn invalidate_overlapping_branch(
             Some("Secondary input changed")
         );
 
-        assert!(
-            v.layers
-                .descriptors_result(&density)
-                .unwrap()
-                .output
-                .is_none()
-        );
+        assert!(v.layers.curve_result(&density).unwrap().output.is_none());
         assert!(v.jobs.get(&density).unwrap().message.is_none());
         assert_eq!(
             v.layers.events_result(&events).unwrap().output.is_some(),
@@ -891,7 +867,7 @@ fn signal_freshness_reuses_retained_metadata_without_snapshot_builds(cx: &mut Te
             }
             let output = v
                 .layers
-                .descriptors_result(&density)
+                .curve_result(&density)
                 .unwrap()
                 .output
                 .as_ref()

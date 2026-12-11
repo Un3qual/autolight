@@ -6,7 +6,6 @@ pub use autolight_analysis::signal_descriptors::BalanceBand;
 pub use autolight_analysis::signal_descriptors::BalanceConfig;
 use gpui_kit::Context;
 
-pub use crate::document::results::descriptors::Basis;
 pub use crate::document::settings::descriptors::Settings;
 
 #[cfg(test)]

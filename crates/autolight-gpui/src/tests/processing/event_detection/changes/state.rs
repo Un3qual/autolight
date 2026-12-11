@@ -272,7 +272,9 @@ fn pending_parent_copy(cx: &mut TestAppContext, flush: bool) {
                 .output
                 .as_ref()
                 .unwrap()
-                .config(),
+                .energy()
+                .unwrap()
+                .config,
             desired
         );
         assert!(
@@ -305,8 +307,11 @@ fn pending_parent_copy(cx: &mut TestAppContext, flush: bool) {
             .output
             .as_ref()
             .unwrap();
-        assert_eq!(output.config(), desired);
-        assert!(Arc::ptr_eq(output.features(), original.features()));
+        assert_eq!(output.energy().unwrap().config, desired);
+        assert!(Arc::ptr_eq(
+            output.features().unwrap(),
+            original.features().unwrap()
+        ));
         assert!(!Arc::ptr_eq(&output.curve, &original.curve));
         assert!(Arc::ptr_eq(events.root_curve().1, &output.curve));
         assert_eq!(events.root_curve().0.clone().parent, copy);
@@ -410,8 +415,11 @@ fn energy_changes_state_invalid_parent_settings_block_derivation_until_corrected
             .output
             .as_ref()
             .unwrap();
-        assert_eq!(parent.config().method, Method::Multiband);
-        assert_eq!(parent.config().band_weights, [1.0, 0.0, 0.0]);
+        assert_eq!(parent.energy().unwrap().config.method, Method::Multiband);
+        assert_eq!(
+            parent.energy().unwrap().config.band_weights,
+            [1.0, 0.0, 0.0]
+        );
         assert!(Arc::ptr_eq(&parent.curve, child.root_curve().1));
         assert!(!v.input_stale(LayerId::Changes));
     });
@@ -482,7 +490,9 @@ fn energy_changes_state_queued_method_and_grid_replacement(cx: &mut TestAppConte
                 .output
                 .as_ref()
                 .unwrap()
-                .config()
+                .energy()
+                .unwrap()
+                .config
                 .method,
             Method::Envelope
         );
@@ -493,7 +503,9 @@ fn energy_changes_state_queued_method_and_grid_replacement(cx: &mut TestAppConte
                 .output
                 .as_ref()
                 .unwrap()
-                .applied_grid(),
+                .energy()
+                .unwrap()
+                .grid,
             Some(v.grid)
         );
         assert!(Arc::ptr_eq(
@@ -633,6 +645,7 @@ fn energy_changes_state_nested_input_and_all_methods(cx: &mut TestAppContext) {
             .as_ref()
             .unwrap()
             .features()
+            .unwrap()
             .clone()
     });
     for method in Method::ALL {
@@ -656,7 +669,7 @@ fn energy_changes_state_nested_input_and_all_methods(cx: &mut TestAppContext) {
                 .output
                 .as_ref()
                 .unwrap();
-            assert_eq!(output.config().method, method);
+            assert_eq!(output.energy().unwrap().config.method, method);
             assert_eq!(
                 child.root_curve().0.clone().parent_run,
                 v.layers.energy_result(&energy).unwrap().run
@@ -671,7 +684,7 @@ fn energy_changes_state_nested_input_and_all_methods(cx: &mut TestAppContext) {
                 child.settings,
                 DetectorSettings::Changes(Default::default())
             );
-            assert!(Arc::ptr_eq(output.features(), &features));
+            assert!(Arc::ptr_eq(output.features().unwrap(), &features));
         });
     }
 }

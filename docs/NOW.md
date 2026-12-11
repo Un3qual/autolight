@@ -6,15 +6,15 @@
 
 **Changed**
 
-- Findings 6 and 10. General workers return Outcome directly. Only the stem adapter maps an inference handoff to a successful stage. The model and output menus pass Model and static output IDs and read current settings on activation.
+- Finding 7. Strength, Energy, Density and Balance carry their own inputs and effective settings. Downstream capture projects the existing producer schema, retaining shared density ancestry and reusable features. Queue requests pair each descriptor with its own input and config.
 
 **Verification**
 
-- Locked release GPUI selection passed 18 tests with one ignored probe, including keyboard and pointer activation, handoff, publication and undo.
+- Locked release app and focused GPUI suites passed 234 tests with three ignored. Workspace formatting, all-target all-feature Clippy with warnings denied, docs and diff checks passed.
 
 **Blockers** — None.
 
-**Next batch** — Unify completed curve data and project serialized producer stamps only at downstream capture.
+**Next batch** — Verify the integrated release workspace and native playback boundary, then close the audit.
 
 **Notes for the next agent**
 

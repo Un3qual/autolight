@@ -452,11 +452,11 @@ fn curve_events_state_grid_replacement_publishes_current_applied_parent_revision
         assert_eq!(
             output.root_curve().0.clone().producer,
             CurveProducerSettings::Energy {
-                config: producer.config(),
-                grid: producer.applied_grid()
+                config: producer.energy().unwrap().config,
+                grid: producer.energy().unwrap().grid
             }
         );
-        assert_eq!(producer.applied_grid(), Some(v.grid));
+        assert_eq!(producer.energy().unwrap().grid, Some(v.grid));
         assert!(Arc::ptr_eq(output.root_curve().1, &producer.curve));
         assert!(!v.input_stale(id));
     });

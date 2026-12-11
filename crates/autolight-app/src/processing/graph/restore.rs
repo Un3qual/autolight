@@ -62,16 +62,15 @@ impl Queries<'_> {
     /// Missing scans and missing cached derivations intentionally have different policies.
     pub fn restored_needs_update(&self, id: LayerId) -> bool {
         if id.kind().is_descriptor() {
-            let desired = self.layers.descriptor_settings(id).ok();
             self.layers
-                .descriptors_result(&id)
-                .and_then(|s| s.output.as_ref())
-                .is_some_and(|o| Some(o.settings()) != desired || self.input_stale(id))
-                || id.kind() == crate::layers::LayerKind::Density
-                    && self
-                        .layers
-                        .descriptors_result(&id)
-                        .is_some_and(|s| s.output.is_none())
+                .curve_result(&id)
+                .is_some_and(|state| match &state.output {
+                    Some(output) => {
+                        output.descriptor_settings() != self.layers.descriptor_settings(id).ok()
+                            || self.input_stale(id)
+                    }
+                    None => id.kind() == crate::layers::LayerKind::Density,
+                })
         } else if id.is_energy() || id.kind() == crate::layers::LayerKind::Sections {
             self.layers
                 .record(id)

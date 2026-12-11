@@ -204,9 +204,10 @@ pub fn inspector(
         LayerKind::Energy => {
             let applied = view
                 .layers
-                .energy_result(&id)
+                .curve_result(&id)
                 .and_then(|s| s.output.as_ref())
-                .map_or(*view.layers.energy(id).unwrap(), |o| o.config());
+                .and_then(|o| o.energy())
+                .map_or_else(|| *view.layers.energy(id).unwrap(), |e| e.config);
             format!(
                 "{} · {} · {}",
                 view.layers.name(id),
