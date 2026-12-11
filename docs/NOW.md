@@ -6,15 +6,15 @@
 
 **Changed**
 
-- Findings 4 and 13. Workers move EqControl through the existing bounded queues. PcmReader now compares the expected domain in both audio and playback. The raw WaveformSource comparison had no other workspace callers and was removed.
+- Findings 11 and 14. Local input queries check computation currency while retained handles still require identity checks. Analysis and app fixture dependencies are dev-only.
 
 **Verification**
 
-- Locked release audio and playback suites passed 182 tests with four ignored, including typed domain mismatches, endpoint seeking, supersession, retirement and callback allocation checks.
+- Locked standalone library checks and locked release app and analysis suites passed 290 tests with four ignored.
 
 **Blockers** — None.
 
-**Next batch** — Limit fixture dependencies and distinguish local currentness from retained handle validation.
+**Next batch** — Exercise job transitions on actual layers and require typed job origins and results.
 
 **Notes for the next agent**
 

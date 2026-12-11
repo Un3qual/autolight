@@ -105,19 +105,13 @@ impl<'a> Queries<'a> {
         self.layers.applied_input(layer)
     }
     pub fn input_stale(&self, layer: LayerId) -> bool {
+        // An empty descriptor has no retained output to mark stale. Event
+        // layers, by contrast, need an update until they have current events.
         if layer.kind().is_descriptor() {
-            return self
-                .layers
-                .descriptors_result(&layer)
-                .and_then(|s| s.output.as_ref())
-                .is_some_and(|o| !self.descriptor_current(layer, o));
+            return self.display_ready(layer) && !self.computation_current(layer);
         }
         if layer.is_event_processor() {
-            return self
-                .layers
-                .events_result(&layer)
-                .and_then(|s| s.output.as_ref())
-                .is_none_or(|o| !self.event_output_is_current(layer, o));
+            return !self.computation_current(layer);
         }
         self.applied_input(layer).is_some_and(|p| {
             !self

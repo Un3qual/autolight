@@ -34,7 +34,7 @@ impl<'a> Queries<'a> {
     }
     pub fn event_parent(&self, binding: InputBinding) -> Result<EventParent<'a>, String> {
         let parent = self.event_parent_ref(binding)?;
-        if !self.event_output_is_current(parent.layer, parent.output) {
+        if !self.computation_current(parent.layer) {
             return Err("Update the parent events first".into());
         }
         Ok(parent)

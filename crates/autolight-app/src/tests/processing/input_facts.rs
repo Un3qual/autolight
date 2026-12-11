@@ -51,6 +51,8 @@ fn density_missing_events_matches_live_demand_even_when_audio_is_ready() {
         .unwrap();
     jobs.install(id, None);
     let q = Queries::new(&layers, &sources, &jobs, Default::default(), false);
+    assert!(!q.input_stale(id));
+    assert!(q.input_stale(LayerId::Events));
     assert_eq!(q.input_ready(id).err(), q.live_demand(id).err());
     assert_eq!(
         q.input_ready(id).unwrap_err(),

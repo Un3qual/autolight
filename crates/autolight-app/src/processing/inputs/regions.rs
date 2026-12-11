@@ -49,7 +49,7 @@ impl<'a> Queries<'a> {
         let output = state
             .output
             .as_ref()
-            .filter(|o| self.event_output_is_current(layer, o))
+            .filter(|_| self.computation_current(layer))
             .ok_or("Update the selected Regions layer first")?;
         let (DetectorSettings::Regions(settings), EventSource::Curve { input, .. }) =
             (output.settings, &output.source)
