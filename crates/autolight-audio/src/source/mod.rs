@@ -204,11 +204,7 @@ impl DecodedAudio {
     ) -> Result<PcmReader, String> {
         crate::validate_channels(usize::from(channels))?;
         let reader = PcmReader::new(BufReader::new(self.open_audio()?))?;
-        let spec = reader.spec();
-        if spec.sample_rate != sample_rate
-            || spec.channels != channels
-            || frames.checked_mul(u64::from(channels)) != Some(reader.sample_count())
-        {
+        if !reader.matches_domain(sample_rate, channels, frames) {
             return Err("Audio frame domain changed; import it again".into());
         }
         Ok(reader)
@@ -239,15 +235,6 @@ impl WaveformSource {
     /// keeps that cache alive after this waveform source is dropped.
     pub fn pcm(&self) -> &Arc<DecodedAudio> {
         &self.decoded
-    }
-    /// Checks float32 format, rate, channels and exact interleaved sample count.
-    /// File-version validation remains separate.
-    pub fn matches_pcm_domain(&self, spec: hound::WavSpec, samples: u64) -> bool {
-        spec.sample_format == hound::SampleFormat::Float
-            && spec.bits_per_sample == 32
-            && spec.sample_rate == self.sample_rate
-            && spec.channels == self.channels
-            && samples == self.frames * u64::from(self.channels)
     }
     pub fn audio_path(&self) -> &Path {
         self.decoded.file.path()

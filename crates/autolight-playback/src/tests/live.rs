@@ -25,7 +25,7 @@ fn eq_live_owned_plans_retire_without_callback_frees_and_recover_from_backpressu
     let initial = one(BandKind::LowPass, 0, 707, Rolloff::Db24)
         .compile(48000)
         .unwrap();
-    let (mut sender, mut receiver) = live::channel(7, &initial, 2).unwrap();
+    let (mut sender, mut receiver) = live::channel(crate::EqSessionId(7), &initial, 2).unwrap();
     for revision in 1..=2 {
         let mut settings = one(BandKind::LowPass, 0, 707, Rolloff::Brickwall);
         settings.bands[0].frequency_millihz += revision * 1000;
@@ -123,7 +123,8 @@ fn eq_live_stepped_and_brickwall_extreme_edits_are_bounded_without_allocations()
                 plan
             })
             .collect();
-            let (mut sender, mut receiver) = live::channel(7, &plans[0], 2).unwrap();
+            let (mut sender, mut receiver) =
+                live::channel(crate::EqSessionId(7), &plans[0], 2).unwrap();
             let mut peak = 0.0_f32;
             for (revision, plan) in plans.iter().cycle().take(30).enumerate() {
                 sender.offer_control_at(
@@ -166,7 +167,8 @@ fn eq_band_audition_all_types_and_rapid_edits_stay_bounded_at_supported_rates() 
         .compile(rate)
         .unwrap();
         for kind in BandKind::ALL {
-            let (mut sender, mut receiver) = live::channel(7, &identity, 2).unwrap();
+            let (mut sender, mut receiver) =
+                live::channel(crate::EqSessionId(7), &identity, 2).unwrap();
             for revision in 1..=48 {
                 let mut band = one(
                     kind,
@@ -236,7 +238,8 @@ fn live_cut_drag_changes_heard_audio_before_release() {
             100_000
         };
         let plan = settings.compile(48000).unwrap();
-        let (mut sender, mut receiver) = crate::live::channel(1, &plan, 1).unwrap();
+        let (mut sender, mut receiver) =
+            crate::live::channel(crate::EqSessionId(1), &plan, 1).unwrap();
         let mut before = 0.0;
         let mut after = 0.0;
         for frame in 0..48000 {

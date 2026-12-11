@@ -1,9 +1,11 @@
 //! Live EQ diagnostic switches; bounded controls and retirement stay crate-private.
+use crate::playback::{EqControl, EqSessionId};
 use autolight_audio::eq::dsp::{CompiledEq, Processor};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
+#[cfg(test)]
 use std::time::Instant;
 static DIAG_COUNT: AtomicU64 = AtomicU64::new(0);
 static DIAG_LAST_US: AtomicU64 = AtomicU64::new(0);
@@ -41,31 +43,23 @@ pub(crate) fn metrics_since(seen: &mut u64) -> Option<(u64, u64, u64)> {
         MAX_US.load(Ordering::Relaxed),
     ))
 }
-struct Target {
-    epoch: u64,
-    revision: u64,
-    plan: CompiledEq,
-    audition: Option<CompiledEq>,
-    requested: Instant,
-    received: Arc<AtomicU64>,
-}
 pub(crate) struct Sender {
-    producer: rtrb::Producer<Target>,
-    pending: Option<Target>,
-    epoch: u64,
+    producer: rtrb::Producer<EqControl>,
+    pending: Option<EqControl>,
+    session: EqSessionId,
     revision: u64,
     retired: rtrb::Consumer<Processor>,
-    retired_controls: rtrb::Consumer<Target>,
+    retired_controls: rtrb::Consumer<EqControl>,
     failure: Arc<AtomicBool>,
 }
 pub(crate) struct Receiver {
-    consumer: rtrb::Consumer<Target>,
+    consumer: rtrb::Consumer<EqControl>,
     processor: Option<Processor>,
     audition: Option<Processor>,
     retire: rtrb::Producer<Processor>,
-    retire_controls: rtrb::Producer<Target>,
+    retire_controls: rtrb::Producer<EqControl>,
     failure: Arc<AtomicBool>,
-    epoch: u64,
+    session: EqSessionId,
     revision: u64,
     frames: u64,
 }
@@ -73,7 +67,7 @@ pub(crate) struct Receiver {
 /// Keep the sender on the worker until `Sender::abandoned` reports that the
 /// receiver has retired its processors; their heap storage is freed there.
 pub(crate) fn channel(
-    epoch: u64,
+    session: EqSessionId,
     plan: &CompiledEq,
     channels: usize,
 ) -> Result<(Sender, Receiver), String> {
@@ -92,7 +86,7 @@ pub(crate) fn channel(
         Sender {
             producer,
             pending: None,
-            epoch,
+            session,
             revision: 0,
             retired,
             retired_controls,
@@ -105,7 +99,7 @@ pub(crate) fn channel(
             retire,
             retire_controls,
             failure,
-            epoch,
+            session,
             revision: 0,
             frames: 0,
         },
@@ -116,8 +110,7 @@ impl Sender {
     pub fn offer(&mut self, epoch: u64, revision: u64, plan: CompiledEq) {
         self.offer_control_at(epoch, revision, plan, None, Instant::now(), Arc::default());
     }
-    /// Offers a strictly newer revision for this epoch. Stale offers cannot
-    /// replace a newer queued or pending control when the callback falls behind.
+    #[cfg(test)]
     pub fn offer_control_at(
         &mut self,
         epoch: u64,
@@ -127,18 +120,22 @@ impl Sender {
         requested: Instant,
         received: Arc<AtomicU64>,
     ) {
-        if epoch != self.epoch || revision <= self.revision {
-            return;
-        }
-        self.revision = revision;
-        self.pending = Some(Target {
-            epoch,
+        self.offer_control(EqControl {
+            session: EqSessionId(epoch),
             revision,
             plan,
             audition,
             requested,
             received,
         });
+    }
+    /// Keep the latest edit for this session even when the callback falls behind.
+    pub(crate) fn offer_control(&mut self, control: EqControl) {
+        if control.session != self.session || control.revision <= self.revision {
+            return;
+        }
+        self.revision = control.revision;
+        self.pending = Some(control);
         self.flush();
     }
     pub fn flush(&mut self) {
@@ -191,7 +188,7 @@ impl Receiver {
                 let available = self.retire_controls.slots().min(2);
                 for _ in 0..available {
                     if let Ok(target) = self.consumer.pop() {
-                        if target.epoch == self.epoch && target.revision > self.revision {
+                        if target.session == self.session && target.revision > self.revision {
                             if let Some(previous) = latest.replace(target) {
                                 let _ = self.retire_controls.push(previous);
                             }

@@ -20,6 +20,16 @@ fn wav(channels: u16, samples: &[f32]) -> Vec<u8> {
     bytes.into_inner()
 }
 #[test]
+fn checked_domain_uses_the_whole_payload_even_after_a_seek() {
+    let mut pcm = PcmReader::new(Cursor::new(wav(2, &[0.0; 6]))).unwrap();
+    pcm.seek(3).unwrap();
+    assert!(pcm.matches_domain(48000, 2, 3));
+    assert!(!pcm.matches_domain(44100, 2, 3));
+    assert!(!pcm.matches_domain(48000, 1, 6));
+    assert!(!pcm.matches_domain(48000, 2, 2));
+    assert!(!pcm.matches_domain(48000, 2, u64::MAX));
+}
+#[test]
 fn typed_reader_preserves_float_bits() {
     let samples = [
         0.0_f32,

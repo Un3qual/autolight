@@ -40,18 +40,11 @@ impl PreparedAudio {
                 return Err("EQ sample rate does not match its audio source".into());
             }
             let (mut sender, receiver) = live::channel(
-                control.session.0,
+                control.session,
                 &control.plan,
                 usize::from(self.wav.spec.channels),
             )?;
-            sender.offer_control_at(
-                control.session.0,
-                control.revision,
-                control.plan,
-                control.audition,
-                control.requested,
-                control.received,
-            );
+            sender.offer_control(control);
             self.stream.capture = Some(monitor.capture(
                 usize::from(self.wav.spec.channels),
                 self.wav.spec.sample_rate,
@@ -135,14 +128,7 @@ impl Session {
     }
     pub(super) fn update_eq(&mut self, control: Option<EqControl>) {
         if let (Some(sender), Some(control)) = (&mut self.eq, control) {
-            sender.offer_control_at(
-                control.session.0,
-                control.revision,
-                control.plan,
-                control.audition,
-                control.requested,
-                control.received,
-            );
+            sender.offer_control(control);
         }
     }
     pub(super) fn refill(&mut self) {

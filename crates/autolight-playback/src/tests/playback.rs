@@ -8,12 +8,12 @@ fn audit_live_eq_never_regresses_revision_under_backpressure() {
     let plan = autolight_audio::eq::settings::EqSettings::default()
         .compile(48000)
         .unwrap();
-    let (mut sender, mut receiver) = live::channel(1, &plan, 2).unwrap();
+    let (mut sender, mut receiver) = live::channel(crate::EqSessionId(1), &plan, 2).unwrap();
     sender.offer(1, 9, plan.clone());
     sender.offer(1, 8, plan.clone());
     receiver.process(0.0, 0);
     assert_eq!(receiver.revision(), 9);
-    let (mut sender, mut receiver) = live::channel(1, &plan, 2).unwrap();
+    let (mut sender, mut receiver) = live::channel(crate::EqSessionId(1), &plan, 2).unwrap();
     for revision in [1, 2, 9, 8] {
         sender.offer(1, revision, plan.clone());
     }
@@ -969,7 +969,7 @@ fn eq_live_session_seek_and_target_storm() {
     use autolight_audio::eq::settings::BandKind;
     use autolight_audio::eq::settings::EqSettings;
     let initial = EqSettings::default().compile(48000).unwrap();
-    let (mut sender, mut receiver) = live::channel(7, &initial, 2).unwrap();
+    let (mut sender, mut receiver) = live::channel(crate::EqSessionId(7), &initial, 2).unwrap();
     let mut settings = EqSettings::default();
     settings.bands.clear();
     settings.add_band(BandKind::Bell, 1000.0, 48000).unwrap();
@@ -1008,7 +1008,7 @@ fn eq_live_callback_retires_owned_state_without_freeing_it() {
     let plan = autolight_audio::eq::settings::EqSettings::default()
         .compile(48000)
         .unwrap();
-    let (sender, receiver) = crate::live::channel(7, &plan, 2).unwrap();
+    let (sender, receiver) = crate::live::channel(crate::EqSessionId(7), &plan, 2).unwrap();
     let allocations = crate::allocation_counter::measure(|| drop(receiver));
     assert_eq!(allocations, 0);
     drop(sender);
@@ -1046,7 +1046,7 @@ fn live_spectrum_band_edits_release_faster_than_input_without_callback_allocatio
     };
     eq.add_band(BandKind::Bell, 937.5, 48000).unwrap();
     let plan = eq.compile(48000).unwrap();
-    let (mut sender, receiver) = live::channel(1, &plan, 2).unwrap();
+    let (mut sender, receiver) = live::channel(crate::EqSessionId(1), &plan, 2).unwrap();
     let (mut writer, mut stream) = pcm_buffer(2, 48000);
     stream.eq = Some(receiver);
     stream.capture = Some(monitor.capture(2, 48000));
@@ -1104,7 +1104,7 @@ fn live_eq_capture_pairs_actual_input_output_without_callback_allocations() {
         .unwrap()
         .gain_millidb = -12000;
     let plan = settings.compile(48000).unwrap();
-    let (_sender, receiver) = live::channel(1, &plan, 2).unwrap();
+    let (_sender, receiver) = live::channel(crate::EqSessionId(1), &plan, 2).unwrap();
     let (mut writer, mut stream) = pcm_buffer(2, 48000);
     stream.eq = Some(receiver);
     stream.capture = Some(monitor.capture(2, 48000));
@@ -1151,7 +1151,7 @@ fn eq_band_audition_changes_only_heard_signal_and_restores_without_allocations()
     };
     settings.add_band(BandKind::LowPass, 250.0, 48000).unwrap();
     let audition = settings.bands[0].audition_plan(48000).unwrap();
-    let (mut sender, mut receiver) = live::channel(1, &normal, 2).unwrap();
+    let (mut sender, mut receiver) = live::channel(crate::EqSessionId(1), &normal, 2).unwrap();
     sender.offer_control_at(
         1,
         1,
@@ -1250,7 +1250,7 @@ fn eq_band_audition_pipeline_capture_matches_temporary_listening_filter() {
     settings.add_band(BandKind::LowPass, 250.0, 48000).unwrap();
     let monitor = EqMonitor::default();
     monitor.set_spectrum_enabled(true);
-    let (mut sender, receiver) = live::channel(1, &normal, 2).unwrap();
+    let (mut sender, receiver) = live::channel(crate::EqSessionId(1), &normal, 2).unwrap();
     sender.offer_control_at(
         1,
         1,

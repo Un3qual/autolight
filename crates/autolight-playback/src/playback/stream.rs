@@ -27,7 +27,7 @@ impl<R: Read + Seek> WavStream<R> {
     ) -> Result<Self, String> {
         let mut reader = PcmReader::new(reader)?;
         let spec = reader.spec();
-        if !source.matches_pcm_domain(spec, reader.sample_count()) {
+        if !reader.matches_domain(source.sample_rate, source.channels, source.frames) {
             return Err("The audio changed since import. Import it again.".into());
         }
         // Recover exact frame times that round just below an integer on

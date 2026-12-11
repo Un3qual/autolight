@@ -69,6 +69,12 @@ impl<R> PcmReader<R> {
     pub fn sample_count(&self) -> u64 {
         u64::from(self.samples)
     }
+    /// Match a checked float32 reader against the expected frame domain.
+    pub fn matches_domain(&self, rate: u32, channels: u16, frames: u64) -> bool {
+        self.spec.sample_rate == rate
+            && self.spec.channels == channels
+            && frames.checked_mul(u64::from(channels)) == Some(self.sample_count())
+    }
     pub fn get_ref(&self) -> &R {
         &self.input
     }
