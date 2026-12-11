@@ -1,5 +1,25 @@
 # Rust complexity review · 11 December 2026
 
+**Implemented through `f9e68f06`.** All 14 findings were applied. The original review and source line numbers below refer to `9582814e`. Use `git show 9582814e:<path>` for the historical source.
+
+| Findings | Commit | Change |
+| --- | --- | --- |
+| 4, 13 | `10fb377e` | Share the EQ message and checked PCM domain comparison. |
+| 11, 14 | `e3639611` | Check stored results directly and move fixture dependencies to development scope. |
+| 1, 8, 12 | `a7ed74a3` | Require job kinds and active origins, publish concrete values and test real layer lifecycles. |
+| 3 | `c76ec4cf` | Replace 57 manual synchronization gates with one-shot channels. |
+| 2, 5, 9 | `654af0a1` | Read document settings directly, submit the existing draft and format a single settings projection. |
+| 6, 10 | `7cbe60b9` | Keep continuation local to stems and pass typed menu choices. |
+| 7 | `f9e68f06` | Store one source variant per curve and project the existing serialized provenance on capture. |
+
+The Rust diff against `df6c0d6a` adds 1,311 lines and removes 1,488 across 101 files, including tests. This is a net reduction of 177 lines. No performance claim follows from the count.
+
+**Rust API changes** — Workspace consumers now use `Jobs::begin` with an origin, checked publication with a concrete result, `curve_result` and `CurveSource`, typed Density and Balance requests, and `PcmReader::matches_domain`. The stem disposition is private to GPUI. Energy and onset result shortcuts are test-only. External Rust callers may need source changes. The serialized producer types remain unchanged.
+
+**Verification** — All [workspace gates](../PROCESS.md#verification) passed at `f9e68f06` with 1,202 release tests passing and 44 ignored. The separately selected silent native playback check passed with zero stream errors and zero EQ capture drops. No listening test or timing comparison was performed.
+
+## Original review
+
 Reviewed `9582814e` after the [previous fixes](2026-12-11-rust-review.md). The first review prioritized observable failures. This pass asks which code can disappear while every current behavior stays the same. The strongest production change is to make a completed curve describe exactly one producer. The lowest-risk starting point is the EQ message.
 
 ## Ranked cuts
@@ -8,7 +28,7 @@ Ranked by estimated net deletion, including test migration. These are review est
 
 | Rank | What to remove and what takes its place | Estimated net |
 | --- | --- | ---: |
-| 1 | **delete** the parallel [test task](../../crates/autolight-gpui/src/tests/support/task.rs#L4) and exercise actual job and layer transitions in the headless app. | 105 lines |
+| 1 | **delete** the parallel test task (`crates/autolight-gpui/src/tests/support/task.rs:4`) and exercise actual job and layer transitions in the headless app. | 105 lines |
 | 2 | **yagni** remove four [generated settings forwards](../../crates/autolight-gpui/src/layers/settings.rs#L25) and seven thin query wrappers. Use the existing document and query APIs. | 30 lines |
 | 3 | **shrink** replace the [handwritten test future](../../crates/autolight-gpui/src/tests/support/gate.rs#L12) with the existing `futures::channel::oneshot`. | 25 lines |
 | 4 | **shrink** send [the existing EQ control](../../crates/autolight-playback/src/playback/mod.rs#L25) intact through the bounded queue. Delete the parallel target and argument unpacking. | 25 lines |
@@ -21,9 +41,9 @@ Ranked by estimated net deletion, including test migration. These are review est
 
 ### 1. Tests have their own application model
 
-[Task](../../crates/autolight-gpui/src/tests/support/task.rs#L4) combines a real `Job` and `Completed<T>`, implements `Deref`, and defines its own clear, finish and restore behavior. It skips the actual layer store, captured origin, checked publication and history reconciliation. The [removal test](../../crates/autolight-gpui/src/tests/processing/onset_detection/state.rs#L67) removes an entry from a local `HashMap`, then conditionally delivers the result only if the entry is still present. The next test mentions a selected duplicate without setting any document selection. A change to the real removal or selection implementation cannot affect either assertion.
+Task (`crates/autolight-gpui/src/tests/support/task.rs:4`) combines a real `Job` and `Completed<T>`, implements `Deref`, and defines its own clear, finish and restore behavior. It skips the actual layer store, captured origin, checked publication and history reconciliation. The removal test (`crates/autolight-gpui/src/tests/processing/onset_detection/state.rs:67`) removes an entry from a local `HashMap`, then conditionally delivers the result only if the entry is still present. The next test mentions a selected duplicate without setting any document selection. A change to the real removal or selection implementation cannot affect either assertion.
 
-Replace the [five onset tests](../../crates/autolight-gpui/src/tests/processing/onset_detection/state.rs#L11), [event case](../../crates/autolight-gpui/src/tests/processing/event_detection/events/state.rs#L14) and [section case](../../crates/autolight-gpui/src/tests/processing/section_detection/mod.rs#L155) by extending [job transitions](../../crates/autolight-app/src/tests/processing/job_transitions.rs#L160) and the [public application tests](../../crates/autolight-app/tests/application_boundary.rs#L28). Keep one real duplication/removal scenario that checks shared output identity, independent tokens, selected layer and late delivery. Preserve the event-specific feedback assertion and the section run counter. Use actual layer kinds for feedback. Keep GPUI tests that exercise the scheduler.
+Replace the five onset tests (`crates/autolight-gpui/src/tests/processing/onset_detection/state.rs:11`), [event case](../../crates/autolight-gpui/src/tests/processing/event_detection/events/state.rs#L14) and [section case](../../crates/autolight-gpui/src/tests/processing/section_detection/mod.rs#L155) by extending [job transitions](../../crates/autolight-app/src/tests/processing/job_transitions.rs#L160) and the [public application tests](../../crates/autolight-app/tests/application_boundary.rs#L28). Keep one real duplication/removal scenario that checks shared output identity, independent tokens, selected layer and late delivery. Preserve the event-specific feedback assertion and the section run counter. Use actual layer kinds for feedback. Keep GPUI tests that exercise the scheduler.
 
 There is a second opportunity here. [The test named typed publication](../../crates/autolight-app/src/tests/processing/job_transitions.rs#L217) uses `publish_fixture`, which accepts a closure choosing the destination. Use `check_completion` and `publish` for tests of the publication contract. Keep direct fixture installation for arranging unrelated scenes. There are 41 GPUI test calls to `publish_result`, so converting them all would create needless churn.
 
@@ -31,7 +51,7 @@ There is a second opportunity here. [The test named typed publication](../../cra
 
 The [settings macro](../../crates/autolight-gpui/src/layers/settings.rs#L25) repeats the four names and return types already supplied by [the document](../../crates/autolight-app/src/document/layers/record.rs#L142). Replacing `v.detector_settings(id)` with `v.layers.detector_settings(id)` removes a macro and a second place to edit every signature. Keep `Workspace::edit_settings`, which actually coordinates history, scheduling and notifications.
 
-I counted 24 same-name `self.input_queries()` forwarding methods across GPUI, including five test-only methods. Start with the seven that each have only one or two additional call expressions in non-test files. These are [computation_recipe and origin_inputs_current](../../crates/autolight-gpui/src/processing/graph.rs#L9), [direct_dependents and region_dependent_roots](../../crates/autolight-gpui/src/processing/graph/workspace.rs#L9), [audio_from_parent_ref and input_is_current](../../crates/autolight-gpui/src/processing/inputs/resolve.rs#L90), and [live_demand](../../crates/autolight-gpui/src/processing/queue/demand.rs#L1). The last removes an entire module. Keep the constructor for the borrowed queries, avoid holding it across edits, and leave frequently used conveniences such as `analysis_source` alone. No new trait or forwarding macro is needed.
+I counted 24 same-name `self.input_queries()` forwarding methods across GPUI, including five test-only methods. Start with the seven that each have only one or two additional call expressions in non-test files. These are [computation_recipe and origin_inputs_current](../../crates/autolight-gpui/src/processing/graph.rs#L9), [direct_dependents and region_dependent_roots](../../crates/autolight-gpui/src/processing/graph/workspace.rs#L9), [audio_from_parent_ref and input_is_current](../../crates/autolight-gpui/src/processing/inputs/resolve.rs#L90), and live_demand (`crates/autolight-gpui/src/processing/queue/demand.rs:1`). The last removes an entire module. Keep the constructor for the borrowed queries, avoid holding it across edits, and leave frequently used conveniences such as `analysis_source` alone. No new trait or forwarding macro is needed.
 
 ### 3. One sender, one waiter
 
@@ -108,7 +128,7 @@ Use `computation_current(id)` for these local checks after establishing the requ
 
 ### 12. Remove test convenience from the production result protocol
 
-[Completed::publish](../../crates/autolight-app/src/document/results/mod.rs#L40) accepts `Option<T>` and returns whether its argument was present. All four ordinary [installation branches](../../crates/autolight-app/src/processing/jobs/publication.rs#L79) that use it pass `Some(output)` after success has already been established. The optional argument chiefly accommodates [Task::finish](../../crates/autolight-gpui/src/tests/support/task.rs#L26) turning a result into an option.
+[Completed::publish](../../crates/autolight-app/src/document/results/mod.rs#L40) accepts `Option<T>` and returns whether its argument was present. All four ordinary [installation branches](../../crates/autolight-app/src/processing/jobs/publication.rs#L79) that use it pass `Some(output)` after success has already been established. The optional argument chiefly accommodates Task::finish (`crates/autolight-gpui/src/tests/support/task.rs:26`) turning a result into an option.
 
 After removing that fixture, let `Completed` install a value and advance the run. The installer should decide whether the destination was present and compatible. Preserve the existing shared audio handle. Do not replace the optional argument with a second fallible API. Audit direct public callers before narrowing this signature. The same review should remove the unused generated `stems_result_mut` if the public API can change. The [accessor macro](../../crates/autolight-app/src/document/results/mod.rs#L183) currently emits that method even though no tracked Rust file uses it.
 

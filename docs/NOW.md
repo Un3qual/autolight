@@ -2,20 +2,21 @@
 
 ## Handoff
 
-**Status** — In progress. [Rust complexity follow-up](audits/2026-12-11-rust-complexity.md)
+**Status** — Complete. All 14 [Rust complexity findings](audits/2026-12-11-rust-complexity.md) are implemented through `f9e68f06`.
 
 **Changed**
 
-- Finding 7. Strength, Energy, Density and Balance carry their own inputs and effective settings. Downstream capture projects the existing producer schema, retaining shared density ancestry and reusable features. Queue requests pair each descriptor with its own input and config.
+- Curves own one typed source. Active jobs require captured origins. Tests use real checked publication and layer lifecycles. Simplified draft submission, GPUI queries, stem choices, EQ controls and PCM validation. The audit maps each finding to its commit and records source-level API changes.
 
 **Verification**
 
-- Locked release app and focused GPUI suites passed 234 tests with three ignored. Workspace formatting, all-target all-feature Clippy with warnings denied, docs and diff checks passed.
+- All [workspace gates](PROCESS.md#verification) passed. Locked release tests passed 1,202 with 44 ignored. Formatting, strict all-feature Clippy, docs, GPUI release build and diff checks passed.
+- The separately selected silent native playback test passed at 96 kHz stereo, 512 frames. Zero stream errors and EQ capture drops. The unread visualizer queue dropped 20 blocks.
 
-**Blockers** — None.
+**Blockers** — None for this audit.
 
-**Next batch** — Verify the integrated release workspace and native playback boundary, then close the audit.
+**Next batch** — No further simplification work selected. See [roadmap proposals](ROADMAP.md#proposals) for product decisions.
 
 **Notes for the next agent**
 
-Preserve the [checked publication contract](ARCHITECTURE.md#document-and-processing) and serialized provenance. Use the [workspace gates](PROCESS.md#verification) before closing the follow-up.
+A test that injected `NaN` directly into an Adaptive Peaks draft stalled. The committed case uses 101 percent and verifies early rejection and invalid intent. The cause of the synthetic stall and its reachability through the UI remain unverified.
