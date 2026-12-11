@@ -6,15 +6,15 @@
 
 **Changed**
 
-- Findings 11 and 14. Local input queries check computation currency while retained handles still require identity checks. Analysis and app fixture dependencies are dev-only.
+- Findings 1, 8 and 12. Jobs require a layer kind and active leases require a captured origin. Replaced the parallel task model with real checked publication, duplication, selection, removal and import tests. Completed values publish directly, and stem results expose only read accessors.
 
 **Verification**
 
-- Locked standalone library checks and locked release app and analysis suites passed 290 tests with four ignored.
+- Locked release suites passed 99 app and 680 GPUI tests with 31 ignored. The workspace all-target, all-feature check passed.
 
 **Blockers** — None.
 
-**Next batch** — Exercise job transitions on actual layers and require typed job origins and results.
+**Next batch** — Replace test-only manual wakeup logic with independent one-shot signals.
 
 **Notes for the next agent**
 

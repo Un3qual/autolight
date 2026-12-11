@@ -12,29 +12,6 @@ use gpui_kit::TestAppContext;
 use std::sync::{Arc, atomic::Ordering};
 
 #[test]
-fn event_cancellation_preserves_current_feedback_and_drop_cancels_the_next_job() {
-    let mut state =
-        crate::tests::support::Task::<crate::processing::event_detection::EventAnalysis>::default();
-    let token = state.begin().unwrap();
-    state.owner.message = Some("Current feedback".into());
-    state.cancel();
-    assert_eq!(state.owner.message.as_deref(), Some("Current feedback"));
-    let _ = state.finish(&token, Err("worker cancelled".into()));
-    assert_eq!(state.owner.message.as_deref(), Some("Current feedback"));
-    assert!(state.owner.token().is_none());
-    assert_eq!(state.run, 0);
-
-    let token = state.begin().unwrap();
-    let mut duplicate =
-        crate::tests::support::Task::<crate::processing::event_detection::EventAnalysis>::default();
-    duplicate.restore_completed(state.completed.clone());
-    assert!(duplicate.owner.token().is_none());
-    assert!(duplicate.owner.message.is_none());
-    drop(state);
-    assert!(token.load(Ordering::Relaxed));
-}
-
-#[test]
 fn curve_events_state_requires_immediate_curve_parent() {
     let mut layers = Layers::default();
     assert!(

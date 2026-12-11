@@ -798,6 +798,7 @@ fn stale_section_jobs_and_invalid_controls_preserve_cues_and_current_results(
                 &original
             ));
             assert_eq!(v.layers.active_cues().unwrap().items().len(), 1);
+            let input = v.analysis_source(LayerId::Sections).unwrap();
             let token = v.begin_job(LayerId::Sections).unwrap();
             let revision = v.import.begin();
             v.finish_import(
@@ -807,10 +808,18 @@ fn stale_section_jobs_and_invalid_controls_preserve_cues_and_current_results(
                 cx,
             );
             let mut result = output();
-            result.audio_input = Some(v.analysis_source(LayerId::Sections).unwrap().provenance());
-            v.publish_result(LayerId::Sections, &token, Ok(result), |v, id| {
-                v.sections_result_mut(&id)
-            });
+            result.audio_input = Some(input.provenance());
+            let completion = v
+                .check_completion(LayerId::Sections, &input, &token)
+                .unwrap();
+            assert!(!completion.inputs_current());
+            assert_eq!(
+                v.complete_analysis(
+                    completion,
+                    Ok(crate::processing::jobs::Output::Sections(result))
+                ),
+                crate::processing::jobs::Outcome::Cancelled
+            );
             assert!(
                 v.layers
                     .sections_result(&LayerId::Sections)

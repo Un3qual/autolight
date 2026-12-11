@@ -39,7 +39,7 @@ fn completed_beats_prepare_shared_point_provenance_and_keep_duplicate_acceptance
     let state = layers.analysis_result_mut(&LayerId::Beats).unwrap();
     let mut output = BeatAnalysis::from_events(vec![0.25, 0.75, 1.25], vec![0.25], 2.0).unwrap();
     output.audio_input = Some(audio());
-    state.completed.publish(Some(output));
+    state.completed.publish(output);
     state.accept_output(2.0);
     layers
         .active_cues_mut()
@@ -138,7 +138,7 @@ fn completed_regions_preserve_ranges_kinds_lineage_and_invalid_label_atomicity()
     layers
         .events_result_mut(&id)
         .unwrap()
-        .publish(Some(EventAnalysis {
+        .publish(EventAnalysis {
             source: EventSource::Curve {
                 input: input.clone(),
                 curve,
@@ -155,7 +155,7 @@ fn completed_regions_preserve_ranges_kinds_lineage_and_invalid_label_atomicity()
             )
             .unwrap(),
             parent_indices: Vec::new(),
-        }));
+        });
     layers
         .active_cues_mut()
         .unwrap()
@@ -227,7 +227,7 @@ fn review_matches_acceptance_for_subsets_of_equal_time_events() {
     layers
         .events_result_mut(&id)
         .unwrap()
-        .publish(Some(EventAnalysis {
+        .publish(EventAnalysis {
             source: EventSource::Curve { input, curve },
             settings: DetectorSettings::Peaks(Default::default()),
             events: DetectedEvents::from_columns(
@@ -243,7 +243,7 @@ fn review_matches_acceptance_for_subsets_of_equal_time_events() {
             )
             .unwrap(),
             parent_indices: vec![],
-        }));
+        });
     layers
         .active_cues_mut()
         .unwrap()

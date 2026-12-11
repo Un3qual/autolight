@@ -1,37 +1,4 @@
 use super::*;
-use std::sync::atomic::Ordering;
-#[test]
-fn completion_reports_only_newly_published_output() {
-    let mut job = Job::default();
-    let first = job.begin().unwrap();
-    assert_eq!(job.finish(&first, Ok(1)), Ok(1));
-    let current = job.begin().unwrap();
-    assert_eq!(job.finish(&first, Ok(2)), Err(Outcome::Discarded));
-    assert!(Arc::ptr_eq(job.token().unwrap(), &current));
-    job.cancel();
-    assert_eq!(job.finish(&current, Ok(3)), Err(Outcome::Cancelled));
-    let failed = job.begin().unwrap();
-    assert_eq!(
-        job.finish::<u32>(&failed, Err("Failed".into())),
-        Err(Outcome::Failed)
-    );
-    assert_eq!(job.message.as_deref(), Some("Failed"));
-    let next = job.begin().unwrap();
-    assert_eq!(job.finish(&next, Ok(4)), Ok(4));
-}
-#[test]
-fn completed_snapshot_restore_retires_workers_and_rejects_their_late_output() {
-    let mut job = Job::default();
-    let token = job.begin().unwrap();
-    let saved = Arc::new(job.finish(&token, Ok(7_u32)).unwrap());
-    let late = job.begin().unwrap();
-    drop(job);
-    assert!(late.load(Ordering::Relaxed));
-    let mut restored = Job::default();
-    assert_eq!(restored.finish(&late, Ok(9)), Err(Outcome::Discarded));
-    assert_eq!(*saved, 7);
-}
-
 #[test]
 #[ignore = "frozen release processing-slot allocation probe"]
 fn processing_slot_layout() {
@@ -82,28 +49,51 @@ fn applied_settings_follow_the_result_instead_of_newer_document_edits(
     });
 }
 
-#[test]
-fn independent_jobs_reject_stale_cancelled_completions() {
-    let mut a = Job::default();
-    let old = a.begin().unwrap();
-    let mut b = Job::default();
-    let job = b.begin().unwrap();
-    assert!(!Arc::ptr_eq(&old, &job));
-    a.cancel();
-    assert!(Arc::ptr_eq(b.token().unwrap(), &job));
-    assert!(old.load(Ordering::Relaxed));
-    assert!(!job.load(Ordering::Relaxed));
-    assert_eq!(
-        a.finish::<()>(&old, Err("cancelled".into())),
-        Err(crate::processing::jobs::Outcome::Cancelled)
-    );
-    assert!(a.token().is_none());
-    let current = a.begin().unwrap();
-    assert_eq!(
-        a.finish::<()>(&old, Err("obsolete".into())),
-        Err(crate::processing::jobs::Outcome::Discarded)
-    );
-    assert!(Arc::ptr_eq(a.token().unwrap(), &current));
-    drop(a);
-    assert!(current.load(Ordering::Relaxed));
+#[gpui_kit::test]
+fn removing_a_running_original_preserves_the_selected_copy_and_its_worker(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use crate::tests::support::{import_tone, setup};
+    use std::sync::atomic::Ordering;
+    let (view, cx, _) = setup(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            import_tone(v);
+            let id = LayerId::OnsetStrength;
+            let input = v.analysis_source(id).unwrap();
+            let first = v.begin_job(id).unwrap();
+            let curve = Arc::new(
+                autolight_analysis::signal_curve::SignalCurve::new(vec![0.0, 1.0], 0.5, 1.0)
+                    .unwrap(),
+            );
+            let result = crate::processing::curves::CurveAnalysis::strength(
+                Some(input.provenance()),
+                curve.clone(),
+            );
+            let completion = v.check_completion(id, &input, &first).unwrap();
+            assert_eq!(
+                v.complete_analysis(completion, Ok(Output::Curve(result))),
+                Outcome::Published
+            );
+            let original = v.begin_job(id).unwrap();
+            let copy = v.duplicate_layer(id, window, cx).unwrap();
+            assert_eq!(v.layers.selected, copy);
+            assert!(v.job(copy).unwrap().token().is_none());
+            let independent = v.begin_job(copy).unwrap();
+            let copy_input = v.analysis_source(copy).unwrap();
+            assert!(v.check_completion(copy, &copy_input, &original).is_none());
+            v.remove_layer(id, window, cx);
+            assert!(original.load(Ordering::Relaxed));
+            assert!(v.check_completion(id, &input, &original).is_none());
+            assert_eq!(v.layers.selected, copy);
+            assert!(v.job(copy).unwrap().owns(&independent));
+            assert!(!independent.load(Ordering::Relaxed));
+            let retained = v.layers.curve_result(&copy).unwrap();
+            assert!(Arc::ptr_eq(
+                &retained.output.as_ref().unwrap().curve,
+                &curve
+            ));
+            assert_eq!(retained.run, 1);
+        });
+    });
 }

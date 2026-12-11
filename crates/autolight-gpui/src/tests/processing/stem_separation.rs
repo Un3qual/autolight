@@ -23,9 +23,10 @@ fn stem_only_edits_keep_inference_and_publish_the_latest_selection(cx: &mut Test
             let child = v
                 .add_child_layer(LayerKind::Energy, id, window, cx)
                 .unwrap();
-            let child_token = v.jobs.get_mut(&child).unwrap().begin().unwrap();
             let input = v.analysis_source(id).unwrap();
-
+            let mut previous = input.clone();
+            previous.binding = v.layers.binding(child).unwrap();
+            let child_token = v.begin_job_for_input(child, &previous).unwrap();
             let token = v.begin_job(id).unwrap();
             let settings = v.layers.stem(id).unwrap().clone();
             v.record_history(cx);

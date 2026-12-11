@@ -71,12 +71,19 @@ fn invalidation_diamond_cancels_each_layer_once_and_keeps_root_feedback() {
         });
     }
     let mut jobs = install(&layers);
+    let mut sources = AudioSources::default();
+    sources.set_original(
+        1,
+        autolight_audio::test_support::AudioFixture::new(8000, 1, 64, |_, _| 0.0).source,
+    );
     let tokens: Vec<_> = [regions, first, second]
         .into_iter()
         .map(|id| {
-            let job = jobs.get_mut(&id).unwrap();
-            let token = job.begin().unwrap();
-            job.message = Some("old feedback".into());
+            let queries = Queries::new(&layers, &sources, &jobs, Default::default(), false);
+            let input = queries.analysis_source(id).unwrap();
+            let origin = queries.origin_for_input(id, &input).unwrap();
+            let token = jobs.begin(id, origin, 1).unwrap();
+            jobs.get_mut(&id).unwrap().message = Some("old feedback".into());
             (id, token)
         })
         .collect();
@@ -142,7 +149,12 @@ fn invalidation_keeps_available_and_retained_audio_separate_without_freeing_work
         layers.filters_result_mut(&id).unwrap().completed.output = Some(audio.clone());
         layers.computation_mut(id).unwrap().available = true;
         let mut jobs = install(&layers);
-        let token = jobs.get_mut(&id).unwrap().begin().unwrap();
+        let mut sources = AudioSources::default();
+        sources.set_original(1, audio.source.clone());
+        let origin = Queries::new(&layers, &sources, &jobs, Default::default(), false)
+            .computation_origin(id)
+            .unwrap();
+        let token = jobs.begin(id, origin, 1).unwrap();
         let saved = layers.record(id).unwrap().computation.clone();
         let effects = apply(
             &mut layers,

@@ -35,7 +35,3 @@ impl Workspace {
         self.cancel_curve(self.layers.selected, cx);
     }
 }
-
-#[cfg(test)]
-#[path = "../../tests/processing/onset_detection/state.rs"]
-mod tests;

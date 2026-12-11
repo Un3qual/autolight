@@ -216,43 +216,89 @@ fn runtime_progress_keeps_worker_identity_without_presentation_state() {
 #[test]
 fn typed_publication_installs_origin_and_payload_together_and_keeps_retained_results() {
     use crate::document::{layers::Layers, results::curves::CurveAnalysis};
+    use crate::processing::{
+        inputs::{Queries, audio::AudioSources},
+        jobs::Output,
+    };
     let id = LayerId::OnsetStrength;
     let mut layers = Layers::default();
     let mut jobs = Jobs::default();
     jobs.install(id, None);
-    let work = request();
-    let captured = origin(&work);
-    let token = jobs.begin(id, captured.clone(), 1).unwrap();
+    let mut sources = AudioSources::default();
+    sources.set_original(1, request().input.audio.source.clone());
+    let input = Queries::new(&layers, &sources, &jobs, Default::default(), false)
+        .analysis_source(id)
+        .unwrap();
+    let captured = Queries::new(&layers, &sources, &jobs, Default::default(), false)
+        .computation_origin(id)
+        .unwrap();
     let output = || {
-        CurveAnalysis::strength(
-            None,
+        Output::Curve(CurveAnalysis::strength(
+            Some(input.provenance()),
             Arc::new(
                 autolight_analysis::signal_curve::SignalCurve::new(vec![0.0, 1.0], 0.5, 1.0)
                     .unwrap(),
             ),
-        )
+        ))
     };
+    let token = jobs.begin(id, captured.clone(), 1).unwrap();
+    let completion = Queries::new(&layers, &sources, &jobs, Default::default(), false)
+        .check_completion(id, &input, &token, 1)
+        .unwrap();
     assert_eq!(
-        jobs.publish_fixture(&mut layers, id, &token, Ok(output()), |layers, id| layers
-            .curve_result_mut(&id)),
+        jobs.publish(&mut layers, completion, Ok(output())),
         Outcome::Published
     );
     let installed = layers.record(id).unwrap().computation.clone();
     assert!(Arc::ptr_eq(installed.origin.as_ref().unwrap(), &captured));
     assert!(installed.available);
-    assert_eq!(layers.curve_result(&id).unwrap().run, 1);
-    let token = jobs.begin(id, origin(&work), 1).unwrap();
-    jobs.get_mut(&id).unwrap().cancel();
+    for expected in [Outcome::Cancelled, Outcome::Failed] {
+        let next = jobs.begin(id, captured.clone(), 1).unwrap();
+        assert!(jobs.begin(id, captured.clone(), 1).is_none());
+        assert!(
+            Queries::new(&layers, &sources, &jobs, Default::default(), false)
+                .check_completion(id, &input, &token, 1)
+                .is_none()
+        );
+        let result = if expected == Outcome::Cancelled {
+            jobs.get_mut(&id).unwrap().cancel();
+            Ok(output())
+        } else {
+            Err("invalid audio".into())
+        };
+        let completion = Queries::new(&layers, &sources, &jobs, Default::default(), false)
+            .check_completion(id, &input, &next, 1)
+            .unwrap();
+        assert_eq!(jobs.publish(&mut layers, completion, result), expected);
+        assert!(Arc::ptr_eq(
+            &installed,
+            &layers.record(id).unwrap().computation
+        ));
+        assert_eq!(layers.curve_result(&id).unwrap().run, 1);
+    }
     assert_eq!(
-        jobs.publish_fixture(&mut layers, id, &token, Ok(output()), |layers, id| layers
-            .curve_result_mut(&id)),
-        Outcome::Cancelled
+        jobs.get(&id).unwrap().message.as_deref(),
+        Some("invalid audio")
     );
-    assert!(Arc::ptr_eq(
-        &installed,
-        &layers.record(id).unwrap().computation
-    ));
-    assert_eq!(layers.curve_result(&id).unwrap().run, 1);
+}
+
+#[test]
+fn event_cancellation_preserves_feedback_and_removal_cancels_the_next_lease() {
+    let (mut jobs, id) = installed(LayerKind::Events);
+    let captured = origin(&request());
+    let first = jobs.begin(id, captured.clone(), 1).unwrap();
+    let job = jobs.get_mut(&id).unwrap();
+    job.message = Some("Current feedback".into());
+    job.cancel();
+    assert_eq!(job.message.as_deref(), Some("Current feedback"));
+    assert_eq!(
+        job.finish(&first, Err::<(), _>("worker cancelled".into())),
+        Err(Outcome::Cancelled)
+    );
+    assert_eq!(job.message.as_deref(), Some("Current feedback"));
+    let next = jobs.begin(id, captured, 1).unwrap();
+    jobs.remove(id);
+    assert!(next.load(Ordering::Relaxed));
 }
 
 #[test]
@@ -320,8 +366,9 @@ fn finishing_queue_retires_its_worker_and_request_without_touching_the_next_run(
 fn ensure_uses_layer_specific_feedback_for_a_new_job() {
     let id = LayerId::Energy;
     let mut jobs = Jobs::default();
-    let job = jobs.ensure(id);
-    let token = job.begin().unwrap();
+    jobs.ensure(id);
+    let token = jobs.begin(id, origin(&request()), 1).unwrap();
+    let job = jobs.get_mut(&id).unwrap();
     assert_eq!(job.message.as_deref(), Some("Analyzing energy…"));
     job.cancel();
     assert!(matches!(

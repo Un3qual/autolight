@@ -5,7 +5,7 @@ use crate::{
         layers::{LayerId, Layers},
         provenance::audio::{AudioInput, InputSnapshot, SourceSnapshot},
         results::{
-            ResultData,
+            Completed, ResultData,
             beats::BeatAnalysis,
             curves::CurveAnalysis,
             events::{EventAnalysis, EventSource},
@@ -75,21 +75,23 @@ pub enum Output {
     Sections(SectionAnalysis),
     Audio(Arc<SourceSnapshot>, Option<CompletedOperation>),
 }
+pub(super) fn install<T>(slot: Option<&mut Completed<T>>, output: T) -> bool {
+    let Some(slot) = slot else { return false };
+    slot.publish(output);
+    true
+}
+
 impl Output {
     fn install(self, layers: &mut Layers, id: LayerId) -> bool {
         match self {
             Self::Curve(output) => {
-                output.matches_layer(id.kind())
-                    && layers
-                        .curve_result_mut(&id)
-                        .is_some_and(|s| s.publish(Some(output)))
+                output.matches_layer(id.kind()) && install(layers.curve_result_mut(&id), output)
             }
-            Self::Beats(output) => layers
-                .analysis_result_mut(&id)
-                .is_some_and(|s| s.completed.publish(Some(output))),
-            Self::Sections(output) => layers
-                .sections_result_mut(&id)
-                .is_some_and(|s| s.publish(Some(output))),
+            Self::Beats(output) => install(
+                layers.analysis_result_mut(&id).map(|s| &mut s.completed),
+                output,
+            ),
+            Self::Sections(output) => install(layers.sections_result_mut(&id), output),
             Self::Events(output) => {
                 let kind = id.kind();
                 let compatible = match &output.source {
@@ -103,9 +105,7 @@ impl Output {
                     && layers
                         .binding(id)
                         .is_some_and(|b| kind.accepts_detector(b, output.settings.kind()))
-                    && layers
-                        .events_result_mut(&id)
-                        .is_some_and(|s| s.publish(Some(output)))
+                    && install(layers.events_result_mut(&id), output)
             }
             Self::Audio(output, set) => {
                 if output.key.provider != AudioInput::Layer(id) {
