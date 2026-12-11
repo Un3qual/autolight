@@ -112,7 +112,7 @@ pub(super) fn capture(entry: Entity<ValueEntry>) -> impl IntoElement {
                     cx.stop_propagation();
                 }
             });
-            let released = entry.clone();
+            let released = entry;
             w.on_mouse_event(move |event: &MouseUpEvent, phase, w, cx| {
                 if phase == DispatchPhase::Capture
                     && event.button == MouseButton::Left

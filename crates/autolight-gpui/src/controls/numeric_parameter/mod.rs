@@ -338,7 +338,7 @@ fn render_control(
     let begin = entry.clone();
     let cancel = entry.clone();
     let cancel_action = entry.clone();
-    let draft = number.clone();
+    let draft = number;
     let scale = parameter.scale;
     let drag_capture = parameter.entry.clone();
     let escape_drag = parameter.entry.clone();

@@ -6,15 +6,15 @@
 
 **Changed**
 
-- Layer drag previews project headers, reuse stable destinations and index frozen rows. Movement shares validated indices. Playback and the browser consume borrowed records directly. Removal retires jobs once and duplication allocates IDs without building throwaway records.
+- Region options are built on open. Selectors share their labels and typed values. Section moves and merges share the edit path and rounded no-ops keep the committed result. Removed redundant clones from inspector interactions.
 
 **Verification**
 
-- Locked release app tests passed (98) and 19 selected GPUI tests passed with one ignored. The jitter test counts one build over the retained gap and a second on crossing. A release projection comparison preserved visible rows. Strict Clippy passed.
+- Strict workspace Clippy and 51 selected locked release GPUI tests passed. Three opt-in tests were ignored. Coverage includes menu construction counts, selector round trips and section result identity.
 
 **Blockers** — None.
 
-**Next batch** — Defer closed-menu work, share selector values and simplify section edits.
+**Next batch** — Reuse the import file handle and consolidate provenance stage construction.
 
 **Notes for the next agent**
 

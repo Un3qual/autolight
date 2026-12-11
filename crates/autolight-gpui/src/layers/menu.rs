@@ -36,6 +36,7 @@ pub(crate) fn processor_selector<E: IntoElement>(
     content: impl Fn(
         &gpui_kit::Entity<Workspace>,
         &gpui_kit::Entity<gpui_kit::component::popover::PopoverState>,
+        &gpui_kit::App,
     ) -> E
     + 'static,
 ) -> Popover {
@@ -50,7 +51,7 @@ pub(crate) fn processor_selector<E: IntoElement>(
             })
         })
         .trigger(trigger)
-        .content(move |_, _, cx| content(&contents, &cx.entity()))
+        .content(move |_, _, cx| content(&contents, &cx.entity(), cx))
 }
 
 /// Standard choice menus keep typed values and processor-specific edits at the call site.
@@ -63,7 +64,7 @@ pub(crate) fn choices<T: Clone + 'static>(
     cx: &Context<Workspace>,
     choose: impl Fn(&mut Workspace, T, &mut gpui_kit::Window, &mut Context<Workspace>) + Clone + 'static,
 ) -> Popover {
-    processor_selector(view, key, trigger, cx, move |owner, popup| {
+    processor_selector(view, key, trigger, cx, move |owner, popup, _| {
         div()
             .flex()
             .flex_col()

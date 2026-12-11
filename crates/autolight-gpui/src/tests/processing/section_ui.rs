@@ -621,6 +621,22 @@ fn history_ui_section_boundary_and_merge_edits_undo_in_order(cx: &mut TestAppCon
                 .boundary
                 .update(cx, |s, cx| s.set_value("25", w, cx));
             v.move_section_boundary(w, cx);
+            let before = v
+                .layers
+                .record(LayerId::Sections)
+                .unwrap()
+                .computation
+                .clone();
+            // This input rounds back to the stored f32. Keep the same run and history node.
+            v.section_editor(LayerId::Sections)
+                .unwrap()
+                .boundary
+                .update(cx, |s, cx| s.set_value("25.0000001", w, cx));
+            v.move_section_boundary(w, cx);
+            assert!(Arc::ptr_eq(
+                &before,
+                &v.layers.record(LayerId::Sections).unwrap().computation
+            ));
         })
     });
     cx.update(|w, cx| view.update(cx, |v, cx| v.merge_section_previous(w, cx)));

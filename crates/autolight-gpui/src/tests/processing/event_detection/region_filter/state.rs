@@ -458,6 +458,9 @@ fn region_filter_state_controls_select_named_regions_and_mode(cx: &mut TestAppCo
             v.select_layer(filter, w, cx);
         });
         w.render_frame(cx);
+        view.read_with(cx, |v, _| {
+            assert_eq!(v.perf.borrow().region_choice_builds, 0)
+        });
         let source = w.find("region-filter-source-button").bounds();
         let mode = w.find("region-filter-Outside").bounds();
         assert!(source.size.width > gpui_kit::px(40.0));
@@ -471,6 +474,7 @@ fn region_filter_state_controls_select_named_regions_and_mode(cx: &mut TestAppCo
         });
         w.click("region-filter-source-button", cx);
         w.click("region-filter-source-none", cx);
+        view.read_with(cx, |v, _| assert!(v.perf.borrow().region_choice_builds > 0));
     });
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
