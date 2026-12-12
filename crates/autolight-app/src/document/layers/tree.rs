@@ -21,45 +21,51 @@ pub struct Layers {
 }
 impl Default for Layers {
     fn default() -> Self {
+        Self::from_initial([(LayerId::Audio, None), (LayerId::Annotations, None)])
+    }
+}
+impl Layers {
+    fn from_initial(headers: impl IntoIterator<Item = (LayerId, Option<LayerId>)>) -> Self {
         Self {
             #[cfg(any(test, feature = "test-support"))]
             row_builds: Default::default(),
-            items: [
-                LayerId::Audio,
-                LayerId::Beats,
-                LayerId::Downbeats,
-                LayerId::OnsetStrength,
-                LayerId::Events,
-                LayerId::Energy,
-                LayerId::Changes,
-                LayerId::Sections,
-                LayerId::Annotations,
-            ]
-            .map(|id| {
-                super::Record::new(Layer {
-                    id,
-                    parent: match id {
-                        LayerId::Events => Some(LayerId::OnsetStrength),
-                        LayerId::Changes => Some(LayerId::Energy),
-                        LayerId::Audio | LayerId::Annotations => None,
-                        _ => Some(LayerId::Audio),
-                    },
-                    input_revision: 0,
-                    color: id.color(),
-                    visible: true,
-                    collapsed: false,
-                    height: None,
+            items: headers
+                .into_iter()
+                .map(|(id, parent)| {
+                    super::Record::new(Layer {
+                        id,
+                        parent,
+                        input_revision: 0,
+                        color: id.color(),
+                        visible: true,
+                        collapsed: false,
+                        height: None,
+                    })
                 })
-            })
-            .to_vec(),
+                .collect(),
             selected: LayerId::Annotations,
             event: None,
             next_instance: 1,
             annotation_layer: Some(LayerId::Annotations),
         }
     }
-}
-impl Layers {
+
+    /// Populated project for processing and layout tests.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_analysis() -> Self {
+        Self::from_initial([
+            (LayerId::Audio, None),
+            (LayerId::Beats, Some(LayerId::Audio)),
+            (LayerId::Downbeats, Some(LayerId::Audio)),
+            (LayerId::OnsetStrength, Some(LayerId::Audio)),
+            (LayerId::Events, Some(LayerId::OnsetStrength)),
+            (LayerId::Energy, Some(LayerId::Audio)),
+            (LayerId::Changes, Some(LayerId::Energy)),
+            (LayerId::Sections, Some(LayerId::Audio)),
+            (LayerId::Annotations, None),
+        ])
+    }
+
     pub fn same_document(&self, other: &Self) -> bool {
         self.items == other.items
     }
@@ -170,7 +176,11 @@ impl Layers {
     }
     pub fn insert(&mut self, kind: LayerKind, at: Placement) -> Result<LayerId, &'static str> {
         let index = self.placement_index(kind, at)?;
-        let layer = self.new_layer(kind, at.parent);
+        let mut layer = self.new_layer(kind, at.parent);
+        // Keep stable job identities independent of the visible name.
+        if !self.items.iter().any(|r| r.id.kind() == kind) {
+            layer.name = Some(kind.title().into());
+        }
         let id = layer.id;
         self.items.insert(index, layer);
         Ok(id)
@@ -284,6 +294,9 @@ impl Layers {
             }
             let old = layer.id;
             layer.header.id = self.allocate_id(old.kind());
+            if layer.name.as_deref() == Some(old.title()) {
+                layer.name = None;
+            }
             if let Some(parent) = layer.parent.and_then(|p| remap.get(&p).copied()) {
                 layer.header.parent = Some(parent);
                 // Retained results carry the old binding revision. Keep later moves

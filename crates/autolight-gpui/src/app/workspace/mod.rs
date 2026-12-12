@@ -111,6 +111,15 @@ impl Workspace {
         cx: &mut Context<Self>,
         preferences: crate::app::preferences::Preferences,
     ) -> Self {
+        Self::with_layers(window, cx, preferences, crate::layers::Layers::default())
+    }
+
+    pub(crate) fn with_layers(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        preferences: crate::app::preferences::Preferences,
+        layers: crate::layers::Layers,
+    ) -> Self {
         cx.observe_self(|v, cx| v.reconcile_history(cx)).detach();
         let theme = preferences.load();
         let quit_theme = Rc::new(Cell::new((theme.id, 0)));
@@ -236,7 +245,6 @@ impl Workspace {
             })
             .detach();
         }
-        let layers = crate::layers::Layers::default();
         let mut view = Self {
             annotation_browser,
             history: Default::default(),

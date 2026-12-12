@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 #[test]
 fn copied_audio_branch_republishes_provider_and_rebinds_current_child_without_pcm_copy() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let mut jobs = Jobs::default();
     let mut sources = AudioSources::default();
     let (_dir, source) = autolight_audio::test_support::pcm_fixture(2, 17);
@@ -115,7 +115,7 @@ fn copied_audio_branch_republishes_provider_and_rebinds_current_child_without_pc
 
 #[test]
 fn branch_placement_keeps_detector_constraints_without_a_window() {
-    let layers = Layers::default();
+    let layers = Layers::with_analysis();
     let jobs = Jobs::default();
     let sources = AudioSources::default();
     let queries = Queries::new(&layers, &sources, &jobs, Default::default(), false);

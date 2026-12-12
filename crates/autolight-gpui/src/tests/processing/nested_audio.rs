@@ -82,7 +82,7 @@ fn nested_audio_immediate_parent_and_lineage(cx: &mut TestAppContext) {
             ),
             (24001, 2, 48000)
         );
-        assert!(v.input_path(h).contains(&p.label()));
+        assert!(v.input_path(h).contains(&v.layers.name(p)));
     });
 }
 #[gpui_kit::test]

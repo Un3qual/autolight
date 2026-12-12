@@ -173,6 +173,8 @@ impl Workspace {
                 }
             },
         };
+        self.layers.reveal(layer);
+        self.history.reveal_layer(layer);
         if self.layers.selected != layer {
             self.select_layer(layer, window, cx);
         }

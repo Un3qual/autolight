@@ -631,3 +631,37 @@ fn layer_names_edit_inline_and_keep_type_and_controls_separate(cx: &mut TestAppC
         )
     });
 }
+
+#[gpui_kit::test]
+fn new_song_starts_with_audio_and_cues_and_reuses_requested_analysis(cx: &mut TestAppContext) {
+    let (view, cx, _) = crate::tests::support::setup_layers(
+        cx,
+        crate::app::preferences::Preferences::at(None),
+        Default::default(),
+    );
+    view.read_with(cx, |v, _| {
+        assert_eq!(
+            v.layers.records().iter().map(|r| r.id).collect::<Vec<_>>(),
+            [LayerId::Audio, LayerId::Annotations]
+        );
+        assert!(v.grid_analysis_layer.is_none());
+    });
+    for _ in 0..2 {
+        cx.update(|w, cx| w.click("analysis", cx));
+        cx.update(|w, cx| w.click("analysis-energy", cx));
+        view.read_with(cx, |v, _| {
+            assert_eq!(v.layers.records().len(), 3);
+            let id = v.layers.selected;
+            assert_eq!(id.kind(), LayerKind::Energy);
+            assert_eq!(v.layers.name(id), "Energy");
+            assert!(v.layers.expanded(id));
+        });
+    }
+    cx.update(|w, cx| w.click("analysis", cx));
+    cx.update(|w, cx| w.click("analysis-changes", cx));
+    view.read_with(cx, |v, _| {
+        let layer = v.layers.record(v.layers.selected).unwrap();
+        assert_eq!(layer.id.kind(), LayerKind::Changes);
+        assert_eq!(layer.parent.unwrap().kind(), LayerKind::Energy);
+    });
+}

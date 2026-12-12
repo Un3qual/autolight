@@ -13,7 +13,7 @@ use std::sync::{Arc, atomic::Ordering};
 
 #[test]
 fn curve_events_state_requires_immediate_curve_parent() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     assert!(
         layers
             .insert(

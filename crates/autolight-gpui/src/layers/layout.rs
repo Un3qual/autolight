@@ -18,7 +18,22 @@ pub(crate) trait LayerLayout {
 impl LayerLayout for Layers {
     fn freeze_heights(&mut self, height: f32) {
         let rows = self.rows(height);
-        let defaults = Self::default().rows(height);
+        let defaults = layout_rows(
+            self.records()
+                .iter()
+                .map(|r| {
+                    (
+                        Layer {
+                            height: None,
+                            collapsed: false,
+                            ..r.header
+                        },
+                        0,
+                    )
+                })
+                .collect(),
+            height,
+        );
         self.edit_heights(|layer| {
             if let Some(row) = rows
                 .iter()
@@ -30,7 +45,7 @@ impl LayerLayout for Layers {
                 layer.height.or_else(|| {
                     defaults
                         .iter()
-                        .find(|r| r.layer.id.kind() == layer.id.kind())
+                        .find(|r| r.layer.id == layer.id)
                         .map(|r| r.height)
                 })
             }

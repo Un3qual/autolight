@@ -11,7 +11,7 @@ use std::{sync::Arc, time::Duration};
 
 #[test]
 fn regions_state_parent_compatibility_and_no_default_row() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     assert!(
         !layers
             .records()

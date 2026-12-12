@@ -31,10 +31,22 @@ pub(crate) fn setup_with_preferences(
     &mut VisualTestContext,
     Bounds<gpui_kit::Pixels>,
 ) {
+    setup_layers(cx, preferences, crate::layers::Layers::with_analysis())
+}
+
+pub(crate) fn setup_layers(
+    cx: &mut TestAppContext,
+    preferences: crate::app::preferences::Preferences,
+    layers: crate::layers::Layers,
+) -> (
+    Entity<Workspace>,
+    &mut VisualTestContext,
+    Bounds<gpui_kit::Pixels>,
+) {
     cx.update(gpui_kit::init);
     let mut workspace = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
-        let view = cx.new(|cx| Workspace::new(window, cx, preferences));
+        let view = cx.new(|cx| Workspace::with_layers(window, cx, preferences, layers));
         workspace = Some(view.clone());
         gpui_kit::base::Root::new(view, window, cx)
     });

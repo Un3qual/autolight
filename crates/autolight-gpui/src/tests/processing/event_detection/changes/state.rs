@@ -14,7 +14,7 @@ use std::sync::{Arc, atomic::Ordering};
 
 #[test]
 fn energy_changes_state_parent_compatibility() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     assert_eq!(
         layers.binding(LayerId::Changes).unwrap().parent,
         Some(LayerId::Energy)

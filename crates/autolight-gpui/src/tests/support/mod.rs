@@ -22,7 +22,9 @@ pub(crate) use events_ui::{
 };
 pub(crate) use gate::gate_pair;
 pub(crate) use nested_audio::pair;
-pub(crate) use workspace::{metadata_source, readable_source, setup, setup_with_preferences};
+pub(crate) use workspace::{
+    metadata_source, readable_source, setup, setup_layers, setup_with_preferences,
+};
 
 /// Builds current EQ bands directly, using exact model frequencies.
 pub(crate) fn eq_settings(

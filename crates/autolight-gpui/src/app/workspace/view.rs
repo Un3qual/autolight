@@ -334,6 +334,7 @@ impl Render for Workspace {
                                         cx.listener(|v, _, w, cx| v.redo_cue(&RedoCue, w, cx)),
                                     ),
                             )
+                            .child(crate::layers::menu::analysis(self, cx))
                             .child(crate::timeline::grid::ui::selector(self, cx))
                             .child(crate::timeline::grid::ui::grid_toggle(self, cx))
                             .child(crate::timeline::grid::ui::snap_toggle(self, cx))

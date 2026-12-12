@@ -35,7 +35,7 @@ fn apply(
 }
 #[test]
 fn invalidation_diamond_cancels_each_layer_once_and_keeps_root_feedback() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let regions = layers
         .insert(
             LayerKind::Regions,
@@ -120,7 +120,7 @@ fn invalidation_keeps_available_and_retained_audio_separate_without_freeing_work
         AuditionInvalidation::Fallback,
         AuditionInvalidation::RetainApplied,
     ] {
-        let mut layers = Layers::default();
+        let mut layers = Layers::with_analysis();
         let id = layers
             .insert(
                 LayerKind::FrequencyFilter,
@@ -185,7 +185,7 @@ fn invalidation_keeps_available_and_retained_audio_separate_without_freeing_work
 }
 #[test]
 fn invalidation_overlapping_primary_and_secondary_paths_visit_once() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let ids = layers.subtree_ids(LayerId::Audio);
     let mut jobs = install(&layers);
     let effects = apply(
@@ -205,7 +205,7 @@ fn invalidation_overlapping_primary_and_secondary_paths_visit_once() {
 }
 #[test]
 fn invalidation_with_no_inputs_preserves_document_and_jobs() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let saved = layers.clone();
     let mut jobs = install(&layers);
     let effects = apply(

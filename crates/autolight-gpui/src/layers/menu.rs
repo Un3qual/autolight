@@ -1,7 +1,7 @@
 use crate::app::workspace::Menu;
 use crate::{
     app::workspace::Workspace,
-    layers::{LayerKind, Row},
+    layers::{LayerId, LayerKind, Row},
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
@@ -20,7 +20,12 @@ pub(crate) fn choice_button(
     choose: impl Fn(&mut Workspace, &mut gpui_kit::Window, &mut Context<Workspace>) + Clone + 'static,
 ) -> Button {
     activate_choice(
-        Button::new(id).ghost().small().label(label).w_full(),
+        Button::new(id)
+            .ghost()
+            .small()
+            .label(label)
+            .w_full()
+            .justify_start(),
         owner,
         popup,
         choose,
@@ -98,6 +103,116 @@ fn activate_choice(
             cx.stop_propagation();
         })
         .on_click(move |_, window, cx| activate(window, cx))
+}
+
+fn heading(text: impl Into<gpui_kit::SharedString>) -> gpui_kit::Div {
+    div()
+        .px(px(8.0))
+        .py(px(4.0))
+        .text_size(px(12.0))
+        .text_color(rgb(0xb8b8b8))
+        .child(text.into())
+}
+
+/// Open an existing analysis on this input, or install it with the same path as the row menu.
+pub fn analysis(view: &Workspace, cx: &Context<Workspace>) -> Popover {
+    let selected = view.layers.selected;
+    let audio = if selected.kind().is_audio() && view.layers.record(selected).is_some() {
+        Some(selected)
+    } else {
+        view.layers
+            .records()
+            .iter()
+            .find(|l| l.id.kind() == LayerKind::Audio)
+            .map(|l| l.id)
+    };
+    let trigger = Button::new("analysis")
+        .ghost()
+        .small()
+        .icon(IconName::AudioLines)
+        .label("Analysis")
+        .dropdown_caret(true)
+        .disabled(
+            audio.is_none() || view.import.loading || view.sources.original_source().is_none(),
+        );
+    processor_selector(
+        view,
+        "analysis-menu",
+        trigger,
+        cx,
+        move |owner, popup, cx| {
+            use LayerKind::*;
+            let view = owner.read(cx);
+            let mut menu = div().w(px(210.0)).flex().flex_col();
+            if let Some(audio) = audio {
+                for (parent, kinds) in [
+                    (
+                        selected,
+                        &[Events, Changes, Regions, Density, BeatFilter, RegionFilter][..],
+                    ),
+                    (
+                        audio,
+                        &[
+                            Beats,
+                            Downbeats,
+                            Sections,
+                            Energy,
+                            OnsetStrength,
+                            FrequencyBalance,
+                        ][..],
+                    ),
+                ] {
+                    let mut first = true;
+                    for &kind in kinds
+                        .iter()
+                        .filter(|&&kind| view.can_add_child(kind, parent))
+                    {
+                        if first {
+                            menu = menu.child(heading(view.layers.name(parent)));
+                            first = false;
+                        }
+                        menu = menu.child(choice_button(
+                            format!("analysis-{}", kind.key()),
+                            kind.title(),
+                            owner,
+                            popup,
+                            move |v, w, cx| {
+                                v.open_analysis(parent, kind, w, cx);
+                            },
+                        ));
+                    }
+                }
+            }
+            menu
+        },
+    )
+}
+
+impl Workspace {
+    fn open_analysis(
+        &mut self,
+        parent: LayerId,
+        kind: LayerKind,
+        window: &mut gpui_kit::Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.prepare_layer_interaction(window, cx) {
+            return;
+        }
+        let existing = self
+            .layers
+            .records()
+            .iter()
+            .find(|r| r.parent == Some(parent) && r.id.kind() == kind)
+            .map(|r| r.id);
+        if let Some(id) = existing {
+            self.layers.reveal(id);
+            self.history.reveal_layer(id);
+            self.select_layer(id, window, cx);
+        } else {
+            let _ = self.add_child_layer(kind, parent, window, cx);
+        }
+    }
 }
 
 pub fn menu(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {

@@ -3,7 +3,7 @@ use autolight_analysis::signal_curve::SignalCurve;
 use autolight_app::{
     document::{
         history::{History, Options},
-        layers::{LayerId, Layers},
+        layers::{LayerKind, Layers},
     },
     processing::{
         curves::Request,
@@ -27,6 +27,7 @@ use std::sync::{
 #[test]
 fn public_application_operations_preserve_completed_handles_through_invalidation_and_history() {
     let mut layers = Layers::default();
+    let id = layers.add(LayerKind::OnsetStrength).unwrap();
     let mut jobs = Jobs::default();
     for record in layers.records() {
         jobs.install(record.id, None);
@@ -38,7 +39,6 @@ fn public_application_operations_preserve_completed_handles_through_invalidation
         snap_enabled: true,
         default_theme: "blue",
     };
-    let id = LayerId::OnsetStrength;
     let q = Queries::new(&layers, &sources, &jobs, options.grid, false);
     let input = q.analysis_source(id).unwrap();
     q.validate_audio_input(&input.audio).unwrap();
@@ -124,8 +124,12 @@ fn incompatible_and_stale_publications_release_only_the_owned_lease() {
     let grid = Default::default();
     let curve = Arc::new(SignalCurve::new(vec![0.0, 1.0, 0.0], 0.25, 1.0).unwrap());
     for (id, revision, expected) in [
-        (LayerId::Energy, 42, Outcome::Failed),
-        (LayerId::OnsetStrength, 43, Outcome::Cancelled),
+        (layers.add(LayerKind::Energy).unwrap(), 42, Outcome::Failed),
+        (
+            layers.add(LayerKind::OnsetStrength).unwrap(),
+            43,
+            Outcome::Cancelled,
+        ),
     ] {
         jobs.install(id, None);
         let q = Queries::new(&layers, &sources, &jobs, grid, false);

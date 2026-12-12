@@ -192,7 +192,7 @@ impl Workspace {
         }
         let detail = format!(
             "Remove {} and its branch: {} layers and {} authored annotations. You can restore this branch with Undo.",
-            id.label(),
+            self.layers.name(id),
             ids.len(),
             cues
         );

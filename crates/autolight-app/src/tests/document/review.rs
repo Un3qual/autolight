@@ -35,7 +35,7 @@ fn audio() -> AudioInputProvenance {
 
 #[test]
 fn completed_beats_prepare_shared_point_provenance_and_keep_duplicate_acceptance_a_noop() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let state = layers.analysis_result_mut(&LayerId::Beats).unwrap();
     let mut output = BeatAnalysis::from_events(vec![0.25, 0.75, 1.25], vec![0.25], 2.0).unwrap();
     output.audio_input = Some(audio());
@@ -112,7 +112,7 @@ fn completed_beats_prepare_shared_point_provenance_and_keep_duplicate_acceptance
 
 #[test]
 fn completed_regions_preserve_ranges_kinds_lineage_and_invalid_label_atomicity() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let id = layers
         .insert(
             LayerKind::Regions,
@@ -209,7 +209,7 @@ fn completed_regions_preserve_ranges_kinds_lineage_and_invalid_label_atomicity()
 
 #[test]
 fn review_matches_acceptance_for_subsets_of_equal_time_events() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let id = LayerId::Events;
     let binding = layers.binding(id).unwrap();
     let input = Arc::new(CurveInput {

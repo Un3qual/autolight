@@ -221,7 +221,7 @@ fn typed_publication_installs_origin_and_payload_together_and_keeps_retained_res
         jobs::Output,
     };
     let id = LayerId::OnsetStrength;
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let mut jobs = Jobs::default();
     jobs.install(id, None);
     let mut sources = AudioSources::default();
@@ -304,7 +304,7 @@ fn event_cancellation_preserves_feedback_and_removal_cancels_the_next_lease() {
 #[test]
 fn failed_queued_install_drains_the_lease_without_marking_the_result_current() {
     let id = LayerId::OnsetStrength;
-    let mut layers = crate::document::layers::Layers::default();
+    let mut layers = crate::document::layers::Layers::with_analysis();
     let mut jobs = Jobs::default();
     jobs.install(id, None);
     jobs.enqueue(id, Some(request()), Dispatch::Flush);

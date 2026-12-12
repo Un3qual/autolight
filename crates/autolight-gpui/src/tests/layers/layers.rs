@@ -2,7 +2,7 @@ use super::*;
 use crate::layers::LayerLayout;
 #[test]
 fn duplicate_layers_have_distinct_identity_and_independent_layout() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let original = LayerId::Energy;
     let copy = layers.duplicate(original).unwrap();
     assert_ne!(copy, original);
@@ -27,7 +27,7 @@ fn duplicate_layers_have_distinct_identity_and_independent_layout() {
 #[test]
 fn resizing_with_audio_hidden_or_collapsed_preserves_its_expanded_height() {
     for collapsed in [false, true] {
-        let mut layers = Layers::default();
+        let mut layers = Layers::with_analysis();
         let baseline = layers.rows(440.0)[0].height;
         layers.test_records_mut()[0].header.visible = collapsed;
         layers.test_records_mut()[0].header.collapsed = collapsed;
@@ -45,7 +45,7 @@ fn resizing_with_audio_hidden_or_collapsed_preserves_its_expanded_height() {
 }
 #[test]
 fn layer_order_visibility_and_collapse_do_not_change_output_or_shared_time() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     layers.test_records_mut().retain(|l| {
         !l.id.is_energy() && l.id.kind() != LayerKind::Changes && l.id.kind() != LayerKind::Sections
     });
@@ -72,7 +72,7 @@ fn dense_events_are_bounded_by_visible_pixels_and_keep_original_indices() {
 #[test]
 fn small_viewports_keep_group_rows_contiguous_without_shrinking_controls() {
     for mask in 0..64 {
-        let mut layers = Layers::default();
+        let mut layers = Layers::with_analysis();
         layers.test_records_mut().retain(|l| {
             !l.id.is_energy()
                 && l.id.kind() != LayerKind::Changes
@@ -101,7 +101,7 @@ fn small_viewports_keep_group_rows_contiguous_without_shrinking_controls() {
 
 #[test]
 fn custom_heights_survive_collapse_hide_and_reorder() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     layers.freeze_heights(440.0);
     for id in [
         LayerId::Audio,
@@ -149,7 +149,7 @@ fn custom_heights_survive_collapse_hide_and_reorder() {
 #[test]
 fn nine_lanes_overflow_small_viewports_without_shrinking_annotations_or_audio_away() {
     for mask in 0..512 {
-        let mut layers = Layers::default();
+        let mut layers = Layers::with_analysis();
         for (i, l) in layers.test_records_mut().iter_mut().enumerate() {
             l.header.collapsed = mask & (1 << i) != 0;
         }
@@ -172,7 +172,7 @@ fn nine_lanes_overflow_small_viewports_without_shrinking_annotations_or_audio_aw
 
 #[test]
 fn adding_audio_reserves_a_visible_row_for_every_instance() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let added = layers.add(LayerKind::Audio).unwrap();
     for height in [160.0, 500.0] {
         let rows = layers.rows(height);
@@ -183,7 +183,7 @@ fn adding_audio_reserves_a_visible_row_for_every_instance() {
 }
 #[test]
 fn reordering_after_removing_every_layer_is_inert() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     for id in layers.records().iter().map(|l| l.id).collect::<Vec<_>>() {
         layers.remove(id);
     }
@@ -259,7 +259,7 @@ fn nested_layers_model_compatibility_and_atomic_moves() {
                         ))
             };
             assert_eq!(kind.accepts_parent(Some(parent)), allowed);
-            let mut layers = Layers::default();
+            let mut layers = Layers::with_analysis();
             let parent = if parent == Changes {
                 LayerId::Changes
             } else if parent.is_event_filter() || parent == LayerKind::Density {
@@ -299,7 +299,7 @@ fn nested_layers_model_compatibility_and_atomic_moves() {
             }
         }
     }
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let p = layers.add(Percussive).unwrap();
     let h = layers
         .insert(
@@ -376,7 +376,7 @@ fn nested_layers_model_deep_lifecycle_and_rows() {
     std::thread::Builder::new()
         .stack_size(512 * 1024)
         .spawn(|| {
-            let mut layers = Layers::default();
+            let mut layers = Layers::with_analysis();
             let root = layers.add(LayerKind::Percussive).unwrap();
             let mut ids = vec![root];
             for _ in 1..2048 {
@@ -476,7 +476,7 @@ fn nested_layers_model_deep_lifecycle_and_rows() {
 
 #[test]
 fn nested_layers_model_binding_revision() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let alias = layers.add(LayerKind::Audio).unwrap();
     let energy = LayerId::Energy;
     let initial = layers.binding(energy).unwrap();
@@ -530,7 +530,7 @@ fn nested_layers_model_binding_revision() {
 
 #[test]
 fn audio_processors_always_have_explicit_audio_parents() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     for kind in LayerKind::ALL {
         assert_eq!(
             kind.accepts_parent(None),
@@ -567,7 +567,7 @@ fn audio_processors_always_have_explicit_audio_parents() {
 
 #[test]
 fn custom_layer_names_survive_copy_and_move_without_changing_identity_or_inputs() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let binding = layers.binding(LayerId::Energy);
     layers.rename(LayerId::Energy, "  Bass movement  ").unwrap();
     assert_eq!(layers.name(LayerId::Energy), "Bass movement");
