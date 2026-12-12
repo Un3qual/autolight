@@ -366,7 +366,7 @@ impl Render for OutputMonitor {
                         div()
                             .flex()
                             .justify_between()
-                            .text_size(px(8.0))
+                            .text_size(px(10.0))
                             .line_height(px(11.0))
                             .text_color(rgb(0x707478))
                             .child("−60")

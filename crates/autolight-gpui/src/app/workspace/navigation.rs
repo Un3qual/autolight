@@ -184,7 +184,11 @@ impl Workspace {
         if self.resizing_rail {
             self.resizing_rail = event.dragging();
             if self.resizing_rail {
-                self.rail_width = f32::from(event.position.x).clamp(184.0, 320.0);
+                let mut width = f32::from(event.position.x).clamp(184.0, 320.0);
+                if self.annotation_browser.open {
+                    width = width.min(crate::layers::panel::space_beside_browser(window));
+                }
+                self.rail_width = width;
                 cx.notify();
             }
             return;

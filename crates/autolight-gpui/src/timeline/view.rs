@@ -300,18 +300,14 @@ pub(crate) fn content(
                             .border_color(rgba(0xffffff14))
                             .children(labels)
                             .when_some(grid, |ruler, grid| {
+                                let beat_width = 60.0 / grid.bpm * viewport.pixels_per_second;
+                                let stride =
+                                    (50.0 / beat_width).max(1.0).log2().ceil().exp2() as i64;
                                 ruler.children(
                                     ticks
                                         .iter()
                                         .filter(|tick| {
-                                            let stride = (50.0
-                                                / (60.0 / grid.bpm * viewport.pixels_per_second))
-                                                .max(1.0)
-                                                .log2()
-                                                .ceil()
-                                                .exp2()
-                                                as i64;
-                                            tick.index.rem_euclid(stride.max(1)) == 0
+                                            tick.index.rem_euclid(stride) == 0
                                                 && !anchor.is_some_and(|anchor| {
                                                     (tick.seconds - anchor).abs() < 1e-9
                                                 })

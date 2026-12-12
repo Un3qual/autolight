@@ -22,11 +22,16 @@ pub(in crate::timeline) fn paint(
             Bounds::new(
                 point(x, bounds.origin.y + px(20.0)),
                 size(
-                    px(if bar_start { 2.0 } else { 1.0 }),
+                    px(if editing && bar_start { 2.0 } else { 1.0 }),
                     bounds.size.height - px(20.0),
                 ),
             ),
-            rgba(if bar_start { 0xd9c9b84d } else { 0xffffff1a }),
+            rgba(match (bar_start, editing) {
+                (true, true) => 0xd9c9b84d,
+                (false, true) => 0xffffff26,
+                (true, false) => 0xffffff1e,
+                (false, false) => 0xffffff0d,
+            }),
         ));
     }
     if editing {

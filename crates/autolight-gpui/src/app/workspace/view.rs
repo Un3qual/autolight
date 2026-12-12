@@ -93,10 +93,7 @@ impl Render for Workspace {
         }
         let loaded = self.sources.original_source().is_some();
         let compact_browser = self.annotation_browser.open
-            && f32::from(window.viewport_size().width)
-                - self.rail_width
-                - crate::annotations::browser::PANEL_WIDTH
-                < 480.0;
+            && crate::layers::panel::space_beside_browser(window) < self.rail_width;
         let drag_owner = cx.entity();
         div()
             .id("workspace")

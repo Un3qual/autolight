@@ -3,7 +3,7 @@ use crate::app::workspace::Menu;
 use crate::{app::workspace::Workspace, layers::LayerId, timeline::waveform::theme::THEMES};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    Sizable,
+    Selectable, Sizable,
     button::{Button, ButtonVariants},
     popover::Popover,
 };
@@ -68,7 +68,7 @@ pub fn selector(view: &Workspace, id: LayerId, cx: &mut Context<Workspace>) -> i
             let panel = div()
                 .id("waveform-theme-panel")
                 .w(px(330.0))
-                .max_h(px(480.0))
+                .max_h(px(416.0))
                 .overflow_y_scroll()
                 .flex()
                 .flex_col()
@@ -79,52 +79,58 @@ pub fn selector(view: &Workspace, id: LayerId, cx: &mut Context<Workspace>) -> i
                         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                         .child("Audio appearance"),
                 );
-            let panel = panel.children(THEMES.iter().map(|theme| {
+            let panel = panel.child(
                 div()
                     .flex()
-                    .flex_col()
-                    .gap(px(4.0))
-                    .child(
-                        crate::layers::menu::choice_button(
-                            theme.id,
-                            format!(
-                                "{}{}",
-                                if Some(theme.id) == active {
-                                    "✓  "
-                                } else {
-                                    "    "
-                                },
-                                theme.name,
-                            ),
-                            &content_owner,
-                            &state_entity,
-                            move |v, _, cx| v.select_layer_theme(id, theme, cx),
-                        )
-                        .accessibility_label(format!("{} waveform", theme.name)),
-                    )
-                    .when(!spectrum, |panel| {
-                        panel.child(
-                            div()
-                                .text_size(px(11.0))
-                                .text_color(rgb(0xa9a9b0))
-                                .child(theme.description),
-                        )
-                    })
-                    .when(!spectrum, |panel| {
-                        panel.child(div().flex().gap(px(12.0)).children(theme.legend.iter().map(
-                            |entry| {
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(4.0))
-                                    .text_size(px(10.0))
-                                    .text_color(rgb(0xc3c3c9))
-                                    .child(div().size(px(7.0)).rounded_full().bg(rgb(entry.color)))
-                                    .child(entry.label)
-                            },
-                        )))
-                    })
-            }));
+                    .gap(px(8.0))
+                    .when(!spectrum, |row| row.flex_col())
+                    .children(THEMES.iter().map(|theme| {
+                        div()
+                            .when(spectrum, |el| el.flex_1())
+                            .flex()
+                            .flex_col()
+                            .gap(px(4.0))
+                            .child(
+                                crate::layers::menu::choice_button(
+                                    theme.id,
+                                    theme.name,
+                                    &content_owner,
+                                    &state_entity,
+                                    move |v, _, cx| v.select_layer_theme(id, theme, cx),
+                                )
+                                .selected(Some(theme.id) == active)
+                                .toggled(Some(theme.id) == active)
+                                .accessibility_label(format!("{} waveform", theme.name)),
+                            )
+                            .when(!spectrum, |panel| {
+                                panel.child(
+                                    div()
+                                        .text_size(px(11.0))
+                                        .text_color(rgb(0xb5b5b5))
+                                        .child(theme.description),
+                                )
+                            })
+                            .when(!spectrum, |panel| {
+                                panel.child(div().flex().gap(px(12.0)).children(
+                                    theme.legend.iter().map(|entry| {
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(4.0))
+                                            .text_size(px(11.0))
+                                            .text_color(rgb(0xcccccc))
+                                            .child(
+                                                div()
+                                                    .size(px(7.0))
+                                                    .rounded_full()
+                                                    .bg(rgb(entry.color)),
+                                            )
+                                            .child(entry.label)
+                                    }),
+                                ))
+                            })
+                    })),
+            );
             let owner = content_owner.clone();
             let panel = panel.child(
                 Button::new("spectrogram")
@@ -132,11 +138,10 @@ pub fn selector(view: &Workspace, id: LayerId, cx: &mut Context<Workspace>) -> i
                     .small()
                     .w_full()
                     .key_context("GridControl")
-                    .label(if spectrum {
-                        "✓  Spectrogram"
-                    } else {
-                        "    Spectrogram"
-                    })
+                    .accessibility_label("Spectrogram")
+                    .selected(spectrum)
+                    .toggled(spectrum)
+                    .child(div().w_full().text_left().child("Spectrogram"))
                     .on_click(move |_, w, cx| {
                         owner.update(cx, |v, cx| {
                             if let Some(mut a) = v.layers.appearance(id).copied() {

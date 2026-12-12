@@ -675,3 +675,27 @@ fn new_song_starts_with_audio_and_cues_and_reuses_requested_analysis(cx: &mut Te
         assert_eq!(layer.parent.unwrap().kind(), LayerKind::Energy);
     });
 }
+
+#[gpui_kit::test]
+fn analysis_menu_uses_the_audio_branch_of_a_nested_selection(cx: &mut TestAppContext) {
+    let (view, cx, _) = setup(cx);
+    let audio = cx.update(|w, cx| {
+        view.update(cx, |v, cx| {
+            let audio = v
+                .add_child_layer(LayerKind::Harmonic, LayerId::Audio, w, cx)
+                .unwrap();
+            let energy = v.add_child_layer(LayerKind::Energy, audio, w, cx).unwrap();
+            v.add_child_layer(LayerKind::Changes, energy, w, cx)
+                .unwrap();
+            audio
+        })
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| w.click("analysis", cx));
+    cx.update(|w, cx| w.click("analysis-beats", cx));
+    view.read_with(cx, |v, _| {
+        let beats = v.layers.record(v.layers.selected).unwrap();
+        assert_eq!(beats.id.kind(), LayerKind::Beats);
+        assert_eq!(beats.parent, Some(audio));
+    });
+}

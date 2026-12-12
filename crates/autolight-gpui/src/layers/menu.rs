@@ -118,15 +118,18 @@ fn heading(text: impl Into<gpui_kit::SharedString>) -> gpui_kit::Div {
 /// Open an existing analysis on this input, or install it with the same path as the row menu.
 pub fn analysis(view: &Workspace, cx: &Context<Workspace>) -> Popover {
     let selected = view.layers.selected;
-    let audio = if selected.kind().is_audio() && view.layers.record(selected).is_some() {
-        Some(selected)
-    } else {
+    // Stay on the same audio branch when switching between analyses.
+    let audio = std::iter::successors(view.layers.record(selected), |row| {
+        view.layers.record(row.parent?)
+    })
+    .find(|row| row.id.kind().is_audio())
+    .or_else(|| {
         view.layers
             .records()
             .iter()
-            .find(|l| l.id.kind() == LayerKind::Audio)
-            .map(|l| l.id)
-    };
+            .find(|row| row.id.kind() == LayerKind::Audio)
+    })
+    .map(|row| row.id);
     let trigger = Button::new("analysis")
         .ghost()
         .small()
@@ -169,7 +172,7 @@ pub fn analysis(view: &Workspace, cx: &Context<Workspace>) -> Popover {
                         .filter(|&&kind| view.can_add_child(kind, parent))
                     {
                         if first {
-                            menu = menu.child(heading(view.layers.name(parent)));
+                            menu = menu.child(heading(view.layers.name(parent)).truncate());
                             first = false;
                         }
                         menu = menu.child(choice_button(

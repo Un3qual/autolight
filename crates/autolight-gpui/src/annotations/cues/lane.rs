@@ -259,12 +259,14 @@ fn cue_labels(
     // selected one first claim on space even at the right edge.
     labels.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
     let mut right = width;
-    let mut reserved = None;
     let mut output = Vec::new();
-    if let Some(&(x, _)) = labels.iter().find(|(_, cue)| selected == Some(cue.id)) {
-        let left = x.min((width - 144.0).max(0.0));
-        reserved = Some(left..left + 144.0);
-    }
+    let reserved = labels
+        .iter()
+        .find(|(_, cue)| selected == Some(cue.id))
+        .map(|(x, _)| {
+            let left = x.min((width - 144.0).max(0.0));
+            left..left + 144.0
+        });
     for (x, cue) in labels {
         let active = selected == Some(cue.id);
         let mut left = x;
@@ -287,7 +289,7 @@ fn cue_labels(
             div()
                 .absolute()
                 .top(px(2.0))
-                .left(px(left as f32))
+                .left(px(left as f32 + 3.0))
                 .w(px(space as f32))
                 .truncate()
                 .text_size(px(12.0))

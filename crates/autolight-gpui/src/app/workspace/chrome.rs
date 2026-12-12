@@ -234,35 +234,26 @@ impl Workspace {
             .child(div().flex_1())
             .child(crate::annotations::cues::inspector::creation(self, cx))
             .child(separator())
-            .child(
-                toolbar_icon("zoom-out", IconName::ZoomOut)
-                    .accessibility_label("Zoom out")
-                    .tooltip("Zoom out")
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.stop_eq_band_audition();
-                        view.cancel_grid_drag(cx);
-                        view.cancel_layer_edit();
-                        view.cancel_event_drag();
-                        view.cancel_cue_gesture();
-                        view.follow_playback = false;
-                        view.viewport.zoom(0.5, view.width() / 2.0, view.width());
-                        cx.notify();
-                    })),
-            )
-            .child(
-                toolbar_icon("zoom-in", IconName::ZoomIn)
-                    .accessibility_label("Zoom in")
-                    .tooltip("Zoom in")
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.stop_eq_band_audition();
-                        view.cancel_grid_drag(cx);
-                        view.cancel_layer_edit();
-                        view.cancel_event_drag();
-                        view.cancel_cue_gesture();
-                        view.follow_playback = false;
-                        view.viewport.zoom(2.0, view.width() / 2.0, view.width());
-                        cx.notify();
-                    })),
+            .children(
+                [
+                    ("zoom-out", IconName::ZoomOut, "Zoom out", 0.5),
+                    ("zoom-in", IconName::ZoomIn, "Zoom in", 2.0),
+                ]
+                .map(|(id, icon, label, factor)| {
+                    toolbar_icon(id, icon)
+                        .accessibility_label(label)
+                        .tooltip(label)
+                        .on_click(cx.listener(move |view, _, _, cx| {
+                            view.stop_eq_band_audition();
+                            view.cancel_grid_drag(cx);
+                            view.cancel_layer_edit();
+                            view.cancel_event_drag();
+                            view.cancel_cue_gesture();
+                            view.follow_playback = false;
+                            view.viewport.zoom(factor, view.width() / 2.0, view.width());
+                            cx.notify();
+                        }))
+                }),
             )
             .child(
                 toolbar_icon("fit", IconName::Maximize)

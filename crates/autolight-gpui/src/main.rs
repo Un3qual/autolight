@@ -43,6 +43,7 @@ fn main() {
             Theme::change(ThemeMode::Dark, None, cx);
             Theme::update(cx, |theme| {
                 theme.colors.background = rgba(0x00000000).into();
+                theme.colors.secondary_active = rgba(0x474747ff).into();
                 theme.font_family = ".AppleSystemUIFont".into();
             });
             cx.bind_keys([

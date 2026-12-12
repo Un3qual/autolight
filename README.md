@@ -17,14 +17,14 @@ Drop a song in the window, click **Choose file**, or press **⌘O** to load WAV,
 
 ## Work on a song
 
-A new song starts with **Original audio** and **Annotations**. Drag the divider beside Layers to adjust its width, or double-click to reset it. The bottom-panel button toggles the inspector. In a narrow window the annotation browser takes the place of the layer list until you close it.
+The first song opens with **Original audio** and **Annotations**. Importing another song keeps the layer layout and clears the previous cues and results. Drag the divider beside Layers to adjust its width, or double-click to reset it. The bottom-panel button toggles the inspector. In a narrow window the annotation browser takes the place of the layer list until you close it.
 
 | Task | Controls |
 | --- | --- |
 | Navigate and listen | Scroll to pan. Pinch or use Command-scroll to zoom. Drag the ruler or waveform to seek. Press Space to play or pause and **⌘0** to fit the song. **Follow** keeps the playhead in view. |
 | Add and edit cues | Drag in an annotation lane to create a range, or use **Point** or **Range** at the playhead. Drag a cue to move it and its edges to resize it. Edit the name, color and times in the inspector. Enter minutes and seconds (e.g. `01:02.500`) or decimal seconds (`62.5`). **⇧⌘A** opens the annotation browser. |
 | Set the grid | Estimate beats/downbeats or enter BPM and phase. Use **Edit grid** to align bars, Shift-drag to adjust tempo, and enable snapping independently of grid visibility. |
-| Analyze and review | Use **Analysis** to open or create an analysis layer, then run it in the inspector. Use a layer’s **+** for a separate child and **…** for color, duplication and removal. Audio can produce Energy, Onset strength, Frequency balance, beats or Sections. Curve children offer Events, Changes and sustained Regions. Beat and Region Filters operate on compatible suggestions, and Rhythmic density measures detected event counts. Select suggestions and accept them into editable cues. |
+| Analyze and review | Use **Analysis** to open or create a layer for the selected audio branch, then run it in the inspector. Use a layer’s **+** for a separate child and **…** for color, duplication and removal. Audio can produce Energy, Onset strength, Frequency balance, beats or Sections. Curve children offer Events, Changes and sustained Regions. Beat and Region Filters operate on compatible suggestions, and Rhythmic density measures detected event counts. Select suggestions and accept them into editable cues. |
 | Inspect audio | Choose Blue, RGB or 3 Band waveform colors or enable the spectrogram. Audio layers can host harmonic/percussive separation, visual parametric EQ and stem separation. Select an audio source for listening without changing its analysis inputs. |
 
 Cue edits, layer edits, grid changes and bulk acceptance participate in undo/redo. Select an accepted cue and click **Source** to see its original detection time, source and analysis settings. The timeline shows the confirmed rendered-sample position and gives immediate seek preview. The actual sound reaches the speakers after device buffering.

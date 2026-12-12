@@ -628,3 +628,22 @@ fn compact_cue_list_and_collapsible_inspector_preserve_song_space(cx: &mut TestA
         assert_eq!(v.preview_seconds, 0.);
     });
 }
+
+#[gpui_kit::test]
+fn resizing_with_both_panels_open_keeps_the_drag_handle_in_reach(cx: &mut TestAppContext) {
+    let (view, cx, _) = setup(cx);
+    cx.simulate_resize(size(px(1000.0), px(640.0)));
+    cx.update(|w, cx| w.click("annotation-browser-toggle", cx));
+    cx.run_until_parked();
+    let start = cx.update(|w, _| w.find("resize-layer-panel").bounds().center());
+    let end = start + point(px(80.0), px(0.0));
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        assert!(w.find("resize-layer-panel").bounds().center().x > start.x);
+        assert!(w.try_find("annotation-browser").is_some());
+        assert!(view.read(cx).timeline_bounds.size.width >= px(480.0));
+    });
+}
