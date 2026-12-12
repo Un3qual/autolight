@@ -64,12 +64,11 @@ fn nested_review_duplicate_bindings_never_revalidate(cx: &mut TestAppContext) {
                 cx,
             )
             .unwrap();
-            let current = v.analysis_source(copied).unwrap();
             assert!(
                 v.input_stale(copied),
                 "moving a copy back to its original parent must not revive its retained result"
             );
-            assert!(!v.cached_input_matches(copied, &current));
+            assert!(v.input_queries().live_demand(copied).is_err());
             v.select_layer(copied, w, cx);
             v.select_event_at(copied, 0.0, w, cx);
             assert!(v.event_selection().is_some());
@@ -232,7 +231,8 @@ fn nested_analysis_all_families_and_cache(cx: &mut TestAppContext) {
                 assert_eq!(input.audio.key, parent.key);
                 assert_eq!(applied.binding, Some(input.binding));
                 assert_eq!(applied.lineage.len(), 3);
-                assert!(v.cached_input_matches(id, &input));
+                assert_eq!(applied.key, input.audio.key);
+                assert!(!v.input_stale(id));
                 match kind {
                     LayerKind::Energy => assert_eq!(
                         v.layers
@@ -317,7 +317,8 @@ fn nested_analysis_all_families_and_cache(cx: &mut TestAppContext) {
                 )
                 .is_err()
             );
-            assert!(v.cached_input_matches(id, &old_input));
+            assert!(v.input_queries().input_is_current(id, &old_input));
+            assert!(!v.input_stale(id));
         });
         tested.push((id, old_input));
     }
@@ -336,8 +337,10 @@ fn nested_analysis_all_families_and_cache(cx: &mut TestAppContext) {
         );
         for (id, old_input) in tested {
             assert!(v.input_stale(id));
-            assert!(!v.cached_input_matches(id, &old_input));
-            assert!(!v.cached_input_matches(id, &v.analysis_source(id).unwrap()));
+            assert!(!v.input_queries().input_is_current(id, &old_input));
+            if id.kind() != LayerKind::OnsetStrength {
+                assert!(v.input_queries().live_demand(id).is_err());
+            }
         }
     });
 }
@@ -427,7 +430,7 @@ fn nested_analysis_stale_acceptance_and_frozen_history(cx: &mut TestAppContext) 
             .unwrap();
             assert!(v.input_stale(section));
             assert!(v.input_stale(beats));
-            assert!(!v.cached_input_matches(section, &old_input));
+            assert!(!v.input_queries().input_is_current(section, &old_input));
             v.select_layer(section, w, cx);
             v.select_event_at(section, 0.0, w, cx);
             v.accept_event(w, cx);

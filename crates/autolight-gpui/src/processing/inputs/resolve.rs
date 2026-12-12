@@ -99,10 +99,6 @@ impl Workspace {
     pub fn input_stale(&self, layer: LayerId) -> bool {
         self.input_queries().input_stale(layer)
     }
-    #[cfg(test)]
-    pub fn cached_input_matches(&self, layer: LayerId, snapshot: &InputSnapshot) -> bool {
-        self.input_queries().cached_input_matches(layer, snapshot)
-    }
     pub(crate) fn input_feedback(
         &self,
         layer: LayerId,

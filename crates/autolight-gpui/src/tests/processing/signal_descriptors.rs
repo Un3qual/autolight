@@ -70,7 +70,7 @@ fn density_fixture(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Laye
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         let output = v.layers.curve_result(&id).unwrap().output.as_ref().unwrap();
-        assert!(v.input_queries().descriptor_current(id, output));
+        assert!(v.computation_current(id));
         assert!((output.curve.value_at(20.0) - 0.125).abs() < 1e-6);
         assert!((output.curve.value_at(60.0) - 0.25).abs() < 1e-6);
         assert_eq!(output.curve.value_at(90.0), 0.0);
@@ -128,7 +128,7 @@ fn density_derives_filters_and_refreshes_its_detectors_after_upstream_edits(
     view.read_with(cx, |v, _| {
         for child in [events, changes, regions] {
 
-            assert!(v.input_queries().event_output_is_current(child, v.layers.events_result(&child).unwrap().output.as_ref().unwrap()));
+            assert!(v.computation_current(child));
             assert_eq!(v.layers.events_result(&child).unwrap().output.as_ref().unwrap().root_curve().0.parent, id);
         }
         let output = v.layers.curve_result(&density2)
@@ -144,7 +144,7 @@ fn density_derives_filters_and_refreshes_its_detectors_after_upstream_edits(
         let frozen=crate::document::results::descriptors::EventSeriesInput::new(input);
         assert_eq!(frozen.filters.len(),1);
         assert!(matches!(&frozen.filters[0],crate::document::results::descriptors::SeriesFilter::Beat {input,grid} if input.parent==LayerId::Events && *grid==v.grid));
-        assert!(v.input_queries().descriptor_current(density2, output));
+        assert!(v.computation_current(density2));
         assert!(
             !v.layers.events_result(&events)
                 .unwrap()
@@ -169,7 +169,7 @@ fn density_derives_filters_and_refreshes_its_detectors_after_upstream_edits(
     view.read_with(cx, |v, _| {
         for id in [id, density2] {
             let output = v.layers.curve_result(&id).unwrap().output.as_ref().unwrap();
-            assert!(v.input_queries().descriptor_current(id, output));
+            assert!(v.computation_current(id));
             assert!(output.curve.values().iter().all(|v| *v == 0.0));
         }
         assert!(
@@ -223,6 +223,7 @@ fn balance_scans_audio_then_reuses_features_for_live_band_and_smoothing_controls
         let current = v.layers.curve_result(&id).unwrap().output.as_ref().unwrap();
         assert!(Arc::ptr_eq(before.features().unwrap(), current.features().unwrap()));
         assert!(v.input_queries().descriptor_current(id, current));
+        assert!(!v.input_queries().descriptor_current(id, &before));
         assert!(matches!(&current.source, CurveSource::Balance {config, ..} if config.band == crate::processing::signal_descriptors::BalanceBand::Treble && config.smoothing_seconds == 2.0));
         assert_ne!(before.curve.values(), current.curve.values());
     });
@@ -374,7 +375,7 @@ fn balance_uses_immediate_nested_audio_and_rejects_a_move_to_different_pcm(
 
         assert_eq!(v.layers.curve_result(&id).unwrap().output.as_ref().unwrap().audio_input.as_ref().unwrap().key,v.audio_source(harmonic).unwrap().key);
         assert_ne!(v.layers.curve_result(&id).unwrap().output.as_ref().unwrap().audio_input.as_ref().unwrap().key,v.audio_source(percussive).unwrap().key);
-        assert!(v.input_queries().descriptor_current(id,v.layers.curve_result(&id).unwrap().output.as_ref().unwrap()));
+        assert!(v.computation_current(id));
         assert!(v.validate_layer_move(id,crate::layers::Placement {parent:Some(LayerId::Audio),before:None}).is_err());
         let features = v.layers.curve_result(&id).unwrap().output.as_ref().unwrap().features().unwrap().clone();
         let copy = v.duplicate_layer(id,w,cx).unwrap();
@@ -419,7 +420,7 @@ fn density_subtree_copy_rebinds_event_series_and_refreshes_deep_descendants(
             .output
             .as_ref()
             .unwrap();
-        assert!(v.input_queries().descriptor_current(density, output));
+        assert!(v.computation_current(density));
         let CurveSource::Density { events: s, .. } = &output.source else {
             panic!()
         };
@@ -436,7 +437,7 @@ fn density_subtree_copy_rebinds_event_series_and_refreshes_deep_descendants(
             .output
             .as_ref()
             .unwrap();
-        assert!(v.input_queries().event_output_is_current(child, output));
+        assert!(v.computation_current(child));
         let crate::processing::inputs::curves::CurveProducerSettings::Descriptor {
             settings, ..
         } = output.root_curve().0.producer

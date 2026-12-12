@@ -119,13 +119,6 @@ impl<'a> Queries<'a> {
                 .is_ok_and(|(binding, audio)| p.binding == Some(binding) && p.key == audio.key)
         })
     }
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn cached_input_matches(&self, layer: LayerId, snapshot: &InputSnapshot) -> bool {
-        self.input_is_current(layer, snapshot)
-            && self
-                .applied_input(layer)
-                .is_some_and(|p| p.binding == Some(snapshot.binding) && p.key == snapshot.audio.key)
-    }
 }
 
 impl Queries<'_> {

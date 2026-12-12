@@ -145,7 +145,7 @@ fn layer_parenting_completed_results_reject_changed_input(cx: &mut TestAppContex
                 assert_eq!(v.layers.records(), before);
                 assert_eq!(v.layers.binding(id), Some(binding));
                 assert_eq!(v.applied_input(id), Some(&applied));
-                assert!(v.cached_input_matches(id, &input));
+                assert!(v.input_queries().input_is_current(id, &input));
                 assert!(!token.load(Ordering::Relaxed));
                 assert!(
                     v.reparent_layer(
@@ -317,7 +317,7 @@ fn layer_parenting_preserves_reorder_unprocessed_and_manual_moves(cx: &mut TestA
                 cx,
             )
             .unwrap();
-            assert!(v.cached_input_matches(h, &input));
+            assert!(v.input_queries().input_is_current(h, &input));
             let leaf = v.add_child_layer(LayerKind::Harmonic, h, w, cx).unwrap();
             let token = v.begin_job(leaf).unwrap();
             v.reparent_layer(

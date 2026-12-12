@@ -41,10 +41,7 @@ fn grid_visibility_preserves_inflight_beat_filter_and_nested_results(cx: &mut Te
         assert!(!v.grid_visible);
         assert_eq!(v.layers.events_result(&first).unwrap().run, run + 1);
         [first, last].map(|id| {
-            assert!(v.input_queries().event_output_is_current(
-                id,
-                &v.layers.events_result(&id).unwrap().output.clone().unwrap()
-            ));
+            assert!(v.computation_current(id));
             v.layers.events_result(&id).unwrap().output.clone().unwrap()
         })
     });

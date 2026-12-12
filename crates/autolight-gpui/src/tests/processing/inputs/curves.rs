@@ -93,16 +93,12 @@ fn curve_input_energy_captures_applied_config_and_grid(cx: &mut TestAppContext) 
             revision: binding.revision + 1,
             ..binding
         };
-        assert!(
-            !v.curve_snapshot(copy_binding)
-                .is_ok_and(|s| s.input == snapshot.input)
+        assert_ne!(
+            v.curve_snapshot(copy_binding).unwrap().input,
+            snapshot.input
         );
         v.grid.bpm = 150.0;
         assert!(v.curve_snapshot(binding).is_err());
-        assert!(
-            !v.curve_snapshot(binding)
-                .is_ok_and(|s| s.input == snapshot.input)
-        );
         assert_eq!(
             snapshot.input.producer,
             CurveProducerSettings::Energy {
@@ -112,10 +108,7 @@ fn curve_input_energy_captures_applied_config_and_grid(cx: &mut TestAppContext) 
         );
         install_energy_scene(v, LayerId::Energy, Config::default(), Some(grid));
         let current = v.curve_snapshot(binding).unwrap();
-        assert!(
-            !v.curve_snapshot(binding)
-                .is_ok_and(|s| s.input == snapshot.input)
-        );
+        assert_ne!(current.input, snapshot.input);
         assert_eq!(
             current.input.producer,
             CurveProducerSettings::Energy {
@@ -133,7 +126,7 @@ fn curve_input_queued_parent_update_is_unavailable_before_worker_start(cx: &mut 
         import_tone(v);
         install_energy_scene(v, LayerId::Energy, Config::default(), None);
         let binding = child_binding(v, LayerId::Energy);
-        let old = v.curve_snapshot(binding).unwrap();
+        v.curve_snapshot(binding).unwrap();
         assert!(v.jobs.get(&LayerId::Energy).unwrap().token().is_none());
         v.layers.energy_mut(LayerId::Energy).unwrap().method =
             crate::processing::energy_detection::methods::Method::Envelope;
@@ -141,10 +134,6 @@ fn curve_input_queued_parent_update_is_unavailable_before_worker_start(cx: &mut 
         assert!(v.jobs.get(&LayerId::Energy).unwrap().token().is_none());
         assert!(v.live_running(LayerId::Energy));
         assert!(v.curve_snapshot(binding).is_err());
-        assert!(
-            !v.curve_snapshot(binding)
-                .is_ok_and(|s| s.input == old.input)
-        );
     });
     cx.run_until_parked();
 }
@@ -237,57 +226,24 @@ fn curve_input_duplicate_bindings_are_independent_and_share_parent_curve(cx: &mu
 }
 
 #[gpui_kit::test]
-fn signal_freshness_keeps_curve_metadata_and_publication_checks(cx: &mut TestAppContext) {
+fn curve_reuse_distinguishes_republication_of_the_same_curve(cx: &mut TestAppContext) {
+    use crate::processing::event_detection::EventSource;
+
     let (view, cx, _) = setup(cx);
     view.update(cx, |v, _| {
         import_tone(v);
-        crate::tests::support::install_strength_scene(
-            v,
-            LayerId::OnsetStrength,
-            Arc::new(SignalCurve::new(vec![0.0, 1.0, 0.0], 0.05, 0.15).unwrap()),
-        );
-        let snapshot = v.curve_input(LayerId::Events).unwrap();
-        let current = |input: &crate::processing::inputs::curves::CurveInput| {
-            v.curve_input_is_current(LayerId::Events, input, &snapshot.curve)
+        let curve = Arc::new(SignalCurve::new(vec![0.0, 1.0, 0.0], 0.05, 0.15).unwrap());
+        let capture = |v: &Workspace| {
+            let snapshot = v.curve_input(LayerId::Events).unwrap();
+            EventSource::Curve {
+                input: snapshot.input,
+                curve: snapshot.curve,
+            }
         };
-        assert!(current(&snapshot.input));
-        let edits: [fn(&mut crate::processing::inputs::curves::CurveInput); 5] = [
-            |i| i.binding.revision += 1,
-            |i| i.parent_binding.revision += 1,
-            |i| i.audio_input.name.push_str("changed"),
-            |i| {
-                Arc::make_mut(&mut i.audio_input.lineage)[0]
-                    .name
-                    .push_str("changed")
-            },
-            |i| {
-                i.producer = CurveProducerSettings::OnsetStrength {
-                    processor: "changed".into(),
-                    version: "changed".into(),
-                }
-            },
-        ];
-        for edit in edits {
-            let mut input = (*snapshot.input).clone();
-            edit(&mut input);
-            assert!(!current(&input));
-        }
-        v.layers
-            .onset_strength_result_mut(&LayerId::OnsetStrength)
-            .unwrap()
-            .run += 1;
-        assert!(!v.curve_input_is_current(LayerId::Events, &snapshot.input, &snapshot.curve));
+        crate::tests::support::install_strength_scene(v, LayerId::OnsetStrength, curve.clone());
+        let before = capture(v);
+        assert!(before.equivalent(&capture(v)));
+        crate::tests::support::install_strength_scene(v, LayerId::OnsetStrength, curve);
+        assert!(!before.equivalent(&capture(v)));
     });
-}
-
-impl crate::app::workspace::Workspace {
-    pub(crate) fn curve_input_is_current(
-        &self,
-        id: LayerId,
-        input: &crate::processing::inputs::curves::CurveInput,
-        curve: &Arc<SignalCurve>,
-    ) -> bool {
-        self.curve_input(id)
-            .is_ok_and(|s| s.input.as_ref() == input && Arc::ptr_eq(&s.curve, curve))
-    }
 }

@@ -2,12 +2,12 @@
 
 ## Handoff
 
-**Status** — Complete. [Defensive code and test audit](audits/2026-12-11-defensive-checks.md) reviewed `ed580d5f`. Report only. The [earlier complexity work](audits/2026-12-11-rust-complexity.md) remains implemented.
+**Status** — Implementing the [defensive code and test audit](audits/2026-12-11-defensive-checks.md) from `52c98947`.
 
-**Findings** — Six test findings, eight production findings, and seven smaller cleanups. The highest priority is to exercise actual freshness and admission decisions. The 101 percent sensitivity fixture still bypasses the editor. The earlier injected NaN stall remains unexplained.
+**Changed** — Findings 1–2. Removed test-only freshness checks and exercised source equivalence, actual queue demand, retained output identity, and checked completion after either filter parent republishes.
 
-**Verification** — 131 selected locked release tests passed across all six crates. A separate probe confirmed nine of eleven Beat Filter cases stop at event construction. The audit includes the selection and source links. No Rust changes or full gate rerun.
+**Verification** — 48 focused GPUI release tests passed.
 
-**Blockers** — None for the review.
+**Blockers** — None.
 
-**Next batch** — No implementation selected. If requested, start with findings 1–2 on processing freshness. Retain positive capture, queue reuse, late completion and provenance coverage. See [roadmap proposals](ROADMAP.md#proposals) for product decisions.
+**Next batch** — Cover input admission at the editor and document boundaries. Finish with the [workspace gates](PROCESS.md#verification).
