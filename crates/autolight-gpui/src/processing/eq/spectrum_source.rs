@@ -68,7 +68,8 @@ impl Workspace {
     pub(crate) fn sync_eq_spectrum_source(&mut self, cx: &mut Context<Self>) {
         let id = self.layers.selected;
         let desired = self.playback.desired();
-        let request = if id.kind() == crate::layers::LayerKind::FrequencyFilter
+        let request = if self.inspector_open
+            && id.kind() == crate::layers::LayerKind::FrequencyFilter
             && !self.import.loading
             && self.live_eq.is_none_or(|(layer, _, _)| layer != id)
         {

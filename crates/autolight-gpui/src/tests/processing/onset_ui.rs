@@ -78,6 +78,12 @@ fn onset_acceptance_and_real_settings_controls_preserve_audio_cues_and_cached_cu
                 <= window.find("cue-inspector").bounds().bottom()
         );
     });
+    cx.update(|w, cx| w.click("cue-provenance", cx));
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert!(w.try_find("cue-source-details").is_some());
+    });
+    cx.simulate_keystrokes("escape");
     let cue = view.read_with(cx, |v, _| {
         v.layers.active_cues().unwrap().selected().unwrap().clone()
     });

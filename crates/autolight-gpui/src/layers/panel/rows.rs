@@ -181,7 +181,10 @@ impl Rows {
         let actual_geometry = accessibility
             || decorated
             || view.layer_name.target.is_some()
-            || matches!(view.menus.root, Some(Menu::Audio(_) | Menu::Child(_)));
+            || matches!(
+                view.menus.root,
+                Some(Menu::Audio(_) | Menu::Child(_) | Menu::Manage(_))
+            );
         let keep_all = actual_geometry || focused;
         let window_height = f32::from(window.viewport_size().height);
         let inputs: Vec<_> = rows
@@ -216,7 +219,7 @@ impl Rows {
             || inputs.iter().any(|i| {
                 i.renaming
                     || matches!(i.menu,
-            Some(Menu::Audio(id) | Menu::Child(id)) if id == i.row.layer.id)
+            Some(Menu::Audio(id) | Menu::Child(id) | Menu::Manage(id)) if id == i.row.layer.id)
             });
         let changed = entity.read(cx).inputs != inputs || entity.read(cx).decorated != decorated;
         entity.update(cx, |rail, cx| {

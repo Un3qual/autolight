@@ -2,10 +2,10 @@
 
 ## Handoff
 
-**Status** — Start songs with audio and cues and open analysis layers on demand.
+**Status** — Compact black and gray workspace with stable layer positions.
 
-**Changed** — Analysis opens a compatible layer or creates it. Explicit dense fixtures keep processing and tree tests on populated projects.
+**Changed** — Grouped playback and timeline tools, added a resizable layer panel, moved layer actions onto rows and put cue source details behind Source. The browser replaces the layer panel at narrow widths. Hiding the inspector frees its space.
 
-**Verification** — Locked release app and GPUI tests passed (787 passed, 31 ignored).
+**Verification** — Locked GPUI release suite passed (685 passed, 29 ignored), including minimum-window layout, pointer gestures, rail caching and keyboard navigation.
 
-**Next batch** — Consolidate the workspace controls and reclaim timeline space while retaining a neutral black and gray interface. Check layout, navigation and transport in GPUI.
+**Next batch** — Improve cue labels, time entry and inspector readability. Check the release app on macOS and run the workspace gates.

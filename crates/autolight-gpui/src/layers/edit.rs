@@ -182,7 +182,7 @@ impl Workspace {
         rows
     }
     pub(crate) fn layer_viewport_height(&self) -> f32 {
-        let bottom = if self.inspector_bounds.size.height > px(0.0) {
+        let bottom = if self.inspector_open && self.inspector_bounds.size.height > px(0.0) {
             self.timeline_bounds
                 .bottom()
                 .min(self.inspector_bounds.top())
@@ -324,11 +324,9 @@ impl Workspace {
     fn layer_drop(&self, id: LayerId, position: Point<Pixels>) -> LayerDrop {
         let rows = self.committed_layer_rows();
         let y = f32::from(position.y - self.timeline_bounds.origin.y);
-        let gutter = position.x
-            < self.timeline_bounds.origin.x - px(crate::layers::panel::RAIL_WIDTH - 16.0);
-        let sibling = !gutter
-            && position.x
-                < self.timeline_bounds.origin.x - px(crate::layers::panel::RAIL_WIDTH - 80.0);
+        let gutter = position.x < self.timeline_bounds.origin.x - px(self.rail_width - 16.0);
+        let sibling =
+            !gutter && position.x < self.timeline_bounds.origin.x - px(self.rail_width - 80.0);
         let row = rows.iter().find(|r| y < r.top + r.height).and_then(|row| {
             if !gutter {
                 return Some(row);
@@ -438,8 +436,7 @@ impl Workspace {
                 "Append at root".into(),
             )
         };
-        let outside = position.x
-            < self.timeline_bounds.origin.x - px(crate::layers::panel::RAIL_WIDTH)
+        let outside = position.x < self.timeline_bounds.origin.x - px(self.rail_width)
             || position.x > self.timeline_bounds.right()
             || y < RULER_HEIGHT
             || y > self.layer_viewport_height();

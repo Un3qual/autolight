@@ -1,17 +1,15 @@
 //! Main window composition.
-use super::{FitWaveform, ImportAudio, Quit, RedoCue, TogglePlayback, UndoCue, Workspace};
-use crate::app::presentation::toolbar_icon;
+use super::{Quit, Workspace};
 use crate::layers::LayerLayout;
 use crate::{
-    layers::{LayerId, LayerKind, RULER_HEIGHT},
+    layers::{LayerKind, RULER_HEIGHT},
     timeline,
 };
 use gpui_kit::{
     Bounds, Context, DragMoveEvent, ExternalPaths, FileDropEvent, IntoElement, MouseButton,
     MouseMoveEvent, Render, TestSupportExt, Window,
-    assets::IconName,
     component::{
-        Disableable, Sizable,
+        Sizable,
         button::{Button, ButtonVariants},
     },
     div,
@@ -31,7 +29,8 @@ impl Render for Workspace {
             self.annotation_browser.source = source;
         }
         self.validate_eq_band_audition();
-        let eq_selected = self.layers.selected.kind() == LayerKind::FrequencyFilter;
+        let eq_selected =
+            self.inspector_open && self.layers.selected.kind() == LayerKind::FrequencyFilter;
         let paired = self
             .live_eq
             .is_some_and(|(id, _, _)| id == self.layers.selected);
@@ -93,37 +92,11 @@ impl Render for Workspace {
             self.sync_annotation_browser(cx);
         }
         let loaded = self.sources.original_source().is_some();
-        let desired = self.playback.desired();
-        let play_label = if desired.playing { "Pause" } else { "Play" };
-        let pending_seek =
-            desired.source.is_some() && desired.seek_revision != self.audio.seek_revision;
-        let position_label = if self.scrubbing || pending_seek {
-            "PREVIEW POSITION"
-        } else {
-            "AUDIO POSITION"
-        };
-        let filename = self
-            .sources
-            .original_source()
-            .and_then(|s| s.path.file_name())
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "No audio imported".into());
-        let metadata = self
-            .sources
-            .original_source()
-            .map(|s| {
-                format!(
-                    "{} Hz  ·  {}  ·  {}",
-                    s.sample_rate,
-                    if s.channels == 1 {
-                        "Mono".into()
-                    } else {
-                        format!("{} channels", s.channels)
-                    },
-                    timeline::time_label(s.duration_seconds(), true)
-                )
-            })
-            .unwrap_or_else(|| "WAV, MP3, M4A, FLAC, Ogg or AIFF".into());
+        let compact_browser = self.annotation_browser.open
+            && f32::from(window.viewport_size().width)
+                - self.rail_width
+                - crate::annotations::browser::PANEL_WIDTH
+                < 480.0;
         let drag_owner = cx.entity();
         div()
             .id("workspace")
@@ -137,8 +110,8 @@ impl Render for Workspace {
             .overflow_hidden()
             .font_family(".AppleSystemUIFont")
             .text_size(px(13.0))
-            .text_color(rgb(0xededf0))
-            .bg(rgba(0x18181ca8))
+            .text_color(rgb(0xededed))
+            .bg(rgba(0x16161699))
             .on_drag_move(
                 cx.listener(|view, event: &DragMoveEvent<ExternalPaths>, _, cx| {
                     let count = event.drag(cx).paths().len();
@@ -200,6 +173,7 @@ impl Render for Workspace {
                                 drag_owner.update(cx, |view, cx| {
                                     view.drag(event, window, cx);
                                     if view.layers.selected.kind() == LayerKind::FrequencyFilter
+                                        && view.inspector_open
                                         && !view.import.loading
                                     {
                                         view.hover_eq_band(
@@ -219,310 +193,102 @@ impl Render for Workspace {
             )
             .on_mouse_up(MouseButton::Left, cx.listener(Self::end_scrub))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::end_scrub))
-            .child(
-                div()
-                    .h(px(60.0))
-                    .flex_shrink_0()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .pl(px(88.0))
-                    .pr(px(20.0))
-                    .border_b_1()
-                    .border_color(rgba(0xffffff14))
-                    .child(
-                        div().flex().items_center().gap(px(12.0)).child(
+            .child(self.title_bar(cx))
+            .when(!loaded, |el| el.child(self.empty_song(cx)))
+            .when(loaded, |el| {
+                el.child(self.toolbar(cx)).child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .relative()
+                        .flex()
+                        .flex_col()
+                        .child(
                             div()
-                                .text_size(px(17.0))
-                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                .child("Autolight"),
-                        ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.0))
-                            .flex_shrink_0()
-                            .child(self.output_monitor.clone())
-                            .child(
-                                Button::new("import")
-                                    .primary()
-                                    .with_size(px(24.0))
-                                    .h(px(36.0))
-                                    .icon(IconName::FolderOpen)
-                                    .child(div().text_size(px(14.0)).child("Import Audio"))
-                                    .loading(
-                                        self.import.loading
-                                            && self.processing_visible(LayerId::Audio),
-                                    )
-                                    .accessibility_label("Import Audio")
-                                    .tooltip("Import Audio  ⌘O")
-                                    .on_click(cx.listener(|view, _, window, cx| {
-                                        view.choose_audio(&ImportAudio, window, cx)
-                                    }))
-                                    .map(|button| self.progress_button(LayerId::Audio, button)),
-                            ),
-                    ),
-            )
-            .child(
-                div()
-                    .h(px(54.0))
-                    .flex_shrink_0()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .px(px(20.0))
-                    .gap(px(20.0))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.0))
-                            .child(
-                                div()
-                                    .truncate()
-                                    .font_weight(gpui_kit::FontWeight::MEDIUM)
-                                    .child(filename),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(11.0))
-                                    .text_color(
-                                        if self.import.error.is_some() || self.audio.error.is_some()
-                                        {
-                                            rgb(0xffc4c4)
-                                        } else {
-                                            rgb(0xa0a0a6)
-                                        },
-                                    )
-                                    .child(
-                                        self.import
-                                            .error
-                                            .clone()
-                                            .or_else(|| self.audio.error.clone())
-                                            .or_else(|| self.detail.borrow().error.clone())
-                                            .or_else(|| self.preference_error.clone())
-                                            .unwrap_or(metadata),
-                                    ),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(4.0))
-                            .child(
-                                toolbar_icon("undo-cue", IconName::Undo2)
-                                    .size(px(32.0))
-                                    .accessibility_label("Undo")
-                                    .tooltip("Undo  ⌘Z")
-                                    .disabled(!self.history.can_undo() || self.import.loading)
-                                    .on_click(
-                                        cx.listener(|v, _, w, cx| v.undo_cue(&UndoCue, w, cx)),
-                                    ),
-                            )
-                            .child(
-                                toolbar_icon("redo-cue", IconName::Redo2)
-                                    .size(px(32.0))
-                                    .accessibility_label("Redo")
-                                    .tooltip("Redo  ⇧⌘Z")
-                                    .disabled(!self.history.can_redo() || self.import.loading)
-                                    .on_click(
-                                        cx.listener(|v, _, w, cx| v.redo_cue(&RedoCue, w, cx)),
-                                    ),
-                            )
-                            .child(crate::layers::menu::analysis(self, cx))
-                            .child(crate::timeline::grid::ui::selector(self, cx))
-                            .child(crate::timeline::grid::ui::grid_toggle(self, cx))
-                            .child(crate::timeline::grid::ui::snap_toggle(self, cx))
-                            .child(crate::timeline::grid::ui::edit_toggle(self, cx))
-                            .child(crate::timeline::grid::ui::follow_toggle(self, cx))
-                            .child(crate::annotations::browser::toggle(self, cx))
-                            .child(
-                                toolbar_icon("zoom-out", IconName::ZoomOut)
-                                    .accessibility_label("Zoom out")
-                                    .tooltip("Zoom out")
-                                    .disabled(!loaded)
-                                    .on_click(cx.listener(|view, _, _, cx| {
-                                        view.stop_eq_band_audition();
-                                        view.cancel_grid_drag(cx);
-                                        view.cancel_layer_edit();
-                                        view.cancel_event_drag();
-                                        view.cancel_cue_gesture();
-                                        view.follow_playback = false;
-                                        view.viewport.zoom(0.5, view.width() / 2.0, view.width());
-                                        cx.notify();
-                                    })),
-                            )
-                            .child(
-                                toolbar_icon("zoom-in", IconName::ZoomIn)
-                                    .accessibility_label("Zoom in")
-                                    .tooltip("Zoom in")
-                                    .disabled(!loaded)
-                                    .on_click(cx.listener(|view, _, _, cx| {
-                                        view.stop_eq_band_audition();
-                                        view.cancel_grid_drag(cx);
-                                        view.cancel_layer_edit();
-                                        view.cancel_event_drag();
-                                        view.cancel_cue_gesture();
-                                        view.follow_playback = false;
-                                        view.viewport.zoom(2.0, view.width() / 2.0, view.width());
-                                        cx.notify();
-                                    })),
-                            )
-                            .child(
-                                toolbar_icon("fit", IconName::Maximize)
-                                    .accessibility_label("Fit waveform")
-                                    .tooltip("Fit waveform  ⌘0")
-                                    .disabled(!loaded)
-                                    .on_click(cx.listener(|view, _, window, cx| {
-                                        view.fit(&FitWaveform, window, cx)
-                                    })),
-                            ),
-                    ),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .relative()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_1()
-                            .min_h_0()
-                            .border_t_1()
-                            .border_b_1()
-                            .border_color(rgba(0xffffff12))
-                            .relative()
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .relative()
-                                    .child(crate::layers::panel::rail(self, rows, window, cx))
-                                    .child(timeline::element(self, rows, scroll_max, cx))
-                                    .child(crate::layers::row_chrome::processing_for(
-                                        self,
-                                        rows,
-                                        RULER_HEIGHT,
-                                        "",
-                                    ))
-                                    .child(crate::layers::drag::overlay(
-                                        self,
-                                        drag_preview.as_ref(),
-                                        cx,
-                                    )),
-                            )
-                            .when(self.annotation_browser.open, |el| {
-                                el.child(crate::annotations::browser::panel(self, cx))
-                            }),
-                    )
-                    // A fixed baseline keeps layer geometry independent of the selected
-                    // inspector. Larger inspectors cover lower rows instead of resizing them.
-                    .child(div().h(px(88.0)).flex_shrink_0())
-                    .child(
-                        div()
-                            .id("inspector-overlay")
-                            .absolute()
-                            .bottom_0()
-                            .left_0()
-                            .right_0()
-                            .occlude()
-                            .bg(rgba(0x232327f5))
-                            .child(
-                                gpui_kit::canvas(
-                                    {
-                                        let owner = cx.entity();
-                                        move |bounds, window, cx| {
-                                            owner.update(cx, |v, _| {
-                                                if v.inspector_bounds != bounds {
-                                                    v.inspector_bounds = bounds;
-                                                    // Timeline prepaint has already used the previous
-                                                    // inspector height; reveal against the new one next frame.
-                                                    v.reveal_layer = Some(v.layers.selected);
-                                                    window.request_animation_frame();
-                                                }
-                                            })
-                                        }
-                                    },
-                                    |_, _, _, _| (),
+                                .flex()
+                                .flex_1()
+                                .min_h_0()
+                                .border_t_1()
+                                .border_b_1()
+                                .border_color(rgba(0xffffff12))
+                                .relative()
+                                .when(compact_browser, |el| {
+                                    el.child(crate::annotations::browser::panel(self, cx))
+                                })
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .relative()
+                                        .when(!compact_browser, |el| {
+                                            el.child(crate::layers::panel::rail(
+                                                self, rows, window, cx,
+                                            ))
+                                        })
+                                        .child(timeline::element(self, rows, scroll_max, cx))
+                                        .child(crate::layers::row_chrome::processing_for(
+                                            self,
+                                            rows,
+                                            RULER_HEIGHT,
+                                            "",
+                                        ))
+                                        .child(crate::layers::drag::overlay(
+                                            self,
+                                            drag_preview.as_ref(),
+                                            cx,
+                                        )),
                                 )
-                                .absolute()
-                                .size_full(),
-                            )
-                            .child(crate::layers::inspector::render(
-                                self,
-                                f32::from(window.viewport_size().height),
-                                cx,
-                            )),
-                    ),
-            )
-            .child(
-                div()
-                    .h(px(72.0))
-                    .flex_shrink_0()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .px(px(22.0))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(18.0))
-                            .child(
-                                Button::new("play")
-                                    .secondary()
-                                    .with_size(px(24.0))
-                                    .size(px(36.0))
-                                    .icon(if desired.playing {
-                                        IconName::Pause
-                                    } else {
-                                        IconName::Play
-                                    })
-                                    .accessibility_label(play_label)
-                                    .disabled(!loaded)
-                                    .tooltip("Play / Pause  Space")
-                                    .on_click(cx.listener(|view, _, window, cx| {
-                                        view.toggle_playback(&TogglePlayback, window, cx)
-                                    })),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(2.0))
-                                    .child(
-                                        div()
-                                            .font_family(".AppleSystemUIFontMonospaced")
-                                            .text_size(px(23.0))
-                                            .child(timeline::time_label(
-                                                self.preview_seconds,
-                                                true,
-                                            )),
-                                    )
-                                    .child(
-                                        div().text_size(px(10.0)).text_color(rgb(0xa0a0a8)).child(
-                                            if self.scrubbing || pending_seek {
-                                                format!(
-                                                    "{position_label}  ·  Audio {}",
-                                                    timeline::time_label(self.audio.seconds, true)
-                                                )
-                                            } else {
-                                                position_label.into()
-                                            },
-                                        ),
-                                    ),
-                            ),
-                    ),
-            )
+                                .when(self.annotation_browser.open && !compact_browser, |el| {
+                                    el.child(crate::annotations::browser::panel(self, cx))
+                                }),
+                        )
+                        .when(self.inspector_open, |el| {
+                            el
+                                // A fixed baseline keeps layer geometry independent of the selected
+                                // inspector. Larger inspectors cover lower rows instead of resizing them.
+                                .child(div().h(px(68.0)).flex_shrink_0())
+                                .child(
+                                    div()
+                                        .id("inspector-pane")
+                                        .test_support()
+                                        .absolute()
+                                        .bottom_0()
+                                        .left_0()
+                                        .right_0()
+                                        .occlude()
+                                        .bg(rgba(0x222222ff))
+                                        .child(
+                                            gpui_kit::canvas(
+                                                {
+                                                    let owner = cx.entity();
+                                                    move |bounds, window, cx| {
+                                                        owner.update(cx, |v, _| {
+                                                            if v.inspector_bounds != bounds {
+                                                                v.inspector_bounds = bounds;
+                                                                // Timeline prepaint has already used the previous
+                                                                // inspector height; reveal against the new one next frame.
+                                                                v.reveal_layer =
+                                                                    Some(v.layers.selected);
+                                                                window.request_animation_frame();
+                                                            }
+                                                        })
+                                                    }
+                                                },
+                                                |_, _, _, _| (),
+                                            )
+                                            .absolute()
+                                            .size_full(),
+                                        )
+                                        .child(crate::layers::inspector::render(
+                                            self,
+                                            f32::from(window.viewport_size().height),
+                                            cx,
+                                        )),
+                                )
+                        }),
+                )
+            })
             .when(self.perf.borrow().enabled, |el| {
                 el.child(
                     Button::new("timings")

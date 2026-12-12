@@ -181,6 +181,14 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.resizing_rail {
+            self.resizing_rail = event.dragging();
+            if self.resizing_rail {
+                self.rail_width = f32::from(event.position.x).clamp(184.0, 320.0);
+                cx.notify();
+            }
+            return;
+        }
         if self.eq_drag_layer().is_some() {
             if event.dragging() {
                 self.move_eq_drag(event.position, window, cx);
@@ -248,6 +256,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if std::mem::take(&mut self.resizing_rail) {
+            return;
+        }
         if self.eq_drag_layer().is_some() {
             self.move_eq_drag(event.position, window, cx);
             self.finish_eq_gesture(window, cx);

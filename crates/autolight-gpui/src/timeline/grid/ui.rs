@@ -103,14 +103,13 @@ pub fn selector(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoEleme
         .trigger(
             Button::new("beat-grid")
                 .ghost()
-                .with_size(px(24.0))
-                .h(px(36.0))
-                .w(px(110.0))
-                .icon(IconName::SlidersHorizontal)
+                .small()
+                .h(px(28.0))
+                .w(px(108.0))
                 .child(
                     div()
-                        .text_size(px(14.0))
-                        .child(format!("{:.1}", view.grid.bpm)),
+                        .text_size(px(12.0))
+                        .child(format!("{} BPM", (view.grid.bpm * 10.0).round() / 10.0)),
                 )
                 .selected(view.menus.root == Some(Menu::Grid))
                 .tooltip("Beat grid settings")

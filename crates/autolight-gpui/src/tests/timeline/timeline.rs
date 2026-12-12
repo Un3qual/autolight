@@ -29,7 +29,7 @@ fn waveform_traversal_skips_masked_rows_and_keeps_partial_rows(cx: &mut TestAppC
         });
     });
     cx.run_until_parked();
-    for (width, height) in [(820.0, 460.0), (1000.0, 520.0)] {
+    for (width, height) in [(820.0, 460.0), (1000.0, 524.0)] {
         cx.simulate_resize(size(px(width), px(height)));
         cx.update(|w, cx| w.render_frame(cx));
         for offset in [80.0, 79.0] {
@@ -105,7 +105,7 @@ fn curve_traversal_skips_masked_rows_and_keeps_partial_rows(cx: &mut TestAppCont
         })
     });
     cx.run_until_parked();
-    for (width, height) in [(820.0, 460.0), (1000.0, 520.0)] {
+    for (width, height) in [(820.0, 460.0), (1000.0, 524.0)] {
         cx.simulate_resize(size(px(width), px(height)));
         cx.update(|w, cx| w.render_frame(cx));
         for offset in [160.0, 158.0] {

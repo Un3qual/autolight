@@ -119,7 +119,6 @@ fn cue_organization_controls_and_inline_editor_fit_minimum_window(cx: &mut TestA
         let controls = window.find("cue-controls").bounds();
         let inspector = window.find("cue-inspector").bounds();
         for id in [
-            "add-cue",
             "duplicate-cue",
             "rename-cue",
             "copy-cue",
@@ -137,9 +136,10 @@ fn cue_organization_controls_and_inline_editor_fit_minimum_window(cx: &mut TestA
             );
         }
         assert!(controls.top() >= inspector.top() && controls.bottom() <= inspector.bottom());
-        for id in ["undo-cue", "redo-cue"] {
+        let tools = window.find("timeline-tools").bounds();
+        for id in ["undo-cue", "redo-cue", "add-point", "add-cue"] {
             let bounds = window.find(id).bounds();
-            assert!(bounds.top() >= px(60.0) && bounds.bottom() <= px(114.0));
+            assert!(bounds.top() >= tools.top() && bounds.bottom() <= tools.bottom());
             assert!(bounds.left() >= px(0.0) && bounds.right() <= px(820.0));
         }
         let lane = window.find("cue-lane").bounds();

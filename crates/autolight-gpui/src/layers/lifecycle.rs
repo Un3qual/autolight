@@ -257,7 +257,7 @@ impl Workspace {
             return;
         }
         self.invalidate_region_dependents(&ids, cx);
-        if matches!(self.menus.root, Some(Menu::Child(parent) | Menu::Audio(parent)) if ids.contains(&parent))
+        if matches!(self.menus.root, Some(Menu::Child(parent) | Menu::Manage(parent) | Menu::Audio(parent)) if ids.contains(&parent))
         {
             self.menus = Default::default();
         }

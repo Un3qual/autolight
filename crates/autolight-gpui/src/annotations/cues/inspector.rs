@@ -29,12 +29,12 @@ pub(crate) fn color_button(
         .small()
         .compact()
         .min_w_0()
-        .size(px(18.0))
+        .size(px(22.0))
         .p_0()
         .tooltip(color.name())
         .child(
             div()
-                .size(px(10.0))
+                .size(px(13.0))
                 .rounded_full()
                 .border_1()
                 .border_color(if selected {
@@ -104,27 +104,19 @@ impl CueInspector {
 }
 
 pub fn inspector(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
-    let selected = view
-        .layers
-        .active_cues()
-        .and_then(|c| c.selected())
-        .is_some();
-    let point = view
-        .layers
-        .active_cues()
-        .and_then(|c| c.selected())
-        .is_some_and(Cue::is_point);
+    let cue = view.layers.active_cues().and_then(CueEditor::selected);
+    let selected = cue.is_some();
+    let point = cue.is_some_and(Cue::is_point);
     let disabled = !selected || view.cue_gesture_active() || view.import.loading;
     let error = view.rename_error.as_ref().or(view.inspector.error.as_ref());
     let field = |label: &'static str, id: &'static str, state: &Entity<InputState>| {
         div()
             .flex()
-            .flex_col()
-            .gap(px(3.0))
+            .items_center()
+            .gap(px(6.0))
             .child(
-                div()
-                    .text_size(px(10.0))
-                    .text_color(rgb(0xa3a3ad))
+                crate::app::presentation::secondary_text()
+                    .flex_shrink_0()
                     .child(label),
             )
             .child(
@@ -137,11 +129,37 @@ pub fn inspector(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElem
     };
     crate::app::presentation::inspector_frame("cue-inspector")
         .h_auto()
-        .min_h(px(88.0))
-        .pb(px(6.0))
-        .pt(px(3.0))
+        .min_h(px(68.0))
+        .py(px(4.0))
+        .justify_center()
         .gap(px(2.0))
-        .child(controls(view, cx))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(10.0))
+                .when(!selected, |el| {
+                    el.child(
+                        crate::app::presentation::secondary_text().child(
+                            "Select a cue to edit it, or add a point or range at the playhead.",
+                        ),
+                    )
+                })
+                .child(controls(view, cx))
+                .when(cue.is_some_and(|c| c.provenance.is_some()), |el| {
+                    el.child(source(view, cx))
+                })
+                .when_some(error, |el, error| {
+                    el.child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(px(12.0))
+                            .text_color(rgb(0xffb3ad))
+                            .child(error.clone()),
+                    )
+                }),
+        )
         .when(selected, |el| {
             el.child(
                 div()
@@ -153,7 +171,7 @@ pub fn inspector(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElem
                         "cue-name",
                         &view.inspector.name,
                     )))
-                    .child(div().w(px(144.0)).child(field(
+                    .child(div().w(px(160.0)).child(field(
                         if point {
                             "Time (seconds)"
                         } else {
@@ -163,7 +181,7 @@ pub fn inspector(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElem
                         &view.inspector.start,
                     )))
                     .when(!point, |el| {
-                        el.child(div().w(px(144.0)).child(field(
+                        el.child(div().w(px(160.0)).child(field(
                             "End (seconds)",
                             "cue-end",
                             &view.inspector.end,
@@ -191,46 +209,106 @@ pub fn inspector(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElem
                             })),
                     ),
             )
-            .child(
-                div()
-                    .id("cue-provenance")
-                    .test_support()
-                    .text_size(px(10.0))
-                    .text_color(if error.is_some() {
-                        rgb(0xffc4c4)
-                    } else {
-                        rgb(0x93939e)
-                    })
-                    .truncate()
-                    .child(error.cloned().unwrap_or_else(|| {
-                        view.layers
-                            .active_cues()
-                            .and_then(|c| c.selected())
-                            .and_then(|cue| cue.provenance.as_ref())
-                            .map_or_else(String::new, |p| {
-                                format!(
-                                    "{} · {}{} · Detected at {:.3}s · Analysis run {}{} · {}",
-                                    p.processor,
-                                    p.event,
-                                    p.audio_input
-                                        .as_ref()
-                                        .map_or(String::new(), |input| format!(
-                                            " · Input: {}",
-                                            input.description()
-                                        )),
-                                    p.detected_seconds,
-                                    p.analysis_run,
-                                    p.settings
-                                        .as_ref()
-                                        .map_or(String::new(), |s| format!(" · {s}")),
-                                    p.source
-                                )
-                            })
-                    })),
-            )
         })
 }
 
+fn source(view: &Workspace, cx: &Context<Workspace>) -> impl IntoElement {
+    crate::layers::menu::processor_selector(
+        view,
+        "cue-source",
+        Button::new("cue-provenance")
+            .ghost()
+            .small()
+            .compact()
+            .h(px(22.0))
+            .label("Source")
+            .accessibility_label("Cue source and analysis settings"),
+        cx,
+        |owner, _, cx| {
+            let panel = div()
+                .id("cue-source-details")
+                .test_support()
+                .w(px(356.0))
+                .max_h(px(260.0))
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .text_size(px(12.0));
+            let Some(p) = owner
+                .read(cx)
+                .layers
+                .active_cues()
+                .and_then(CueEditor::selected)
+                .and_then(|c| c.provenance.as_ref())
+            else {
+                return panel;
+            };
+            let mut detected = crate::timeline::time_label(p.detected_seconds, true);
+            if let Some(end) = p.detected_end_seconds {
+                detected.push_str(&format!(" – {}", crate::timeline::time_label(end, true)));
+            }
+            panel
+                .child(
+                    div()
+                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .child(format!("{} · {}", p.processor, p.event)),
+                )
+                .child(format!("Detected at {detected} · Run {}", p.analysis_run))
+                .when_some(p.audio_input.as_ref(), |el, input| {
+                    el.child(input.description())
+                })
+                .when_some(p.settings.as_ref(), |el, settings| {
+                    el.child(settings.to_string())
+                })
+                .child(crate::app::presentation::secondary_text().child(p.source.to_string()))
+        },
+    )
+}
+
+pub(crate) fn creation(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
+    let disabled = view.import.loading || view.cue_gesture_active() || view.grid_drag.is_some();
+    div()
+        .flex()
+        .items_center()
+        .gap(px(4.0))
+        .child(
+            Button::new("add-point")
+                .ghost()
+                .small()
+                .compact()
+                .icon(IconName::MapPin)
+                .label("Point")
+                .accessibility_label("Add point cue at playhead")
+                .disabled(disabled)
+                .on_click(cx.listener(|v, _, w, cx| {
+                    if v.finish_cue_rename(false, w, cx) {
+                        v.reveal_annotation_layer(w, cx);
+                        let grid = v.snap_grid(w.modifiers().alt);
+                        if let Some(cues) = v.layers.active_cues_mut() {
+                            cues.add_point(v.preview_seconds, grid);
+                        }
+                        v.follow_playback = false;
+                        v.focus.focus(w, cx);
+                        v.history_changed(cx);
+                    }
+                })),
+        )
+        .child(
+            Button::new("add-cue")
+                .ghost()
+                .small()
+                .compact()
+                .icon(IconName::SquarePlus)
+                .label("Range")
+                .accessibility_label("Add cue")
+                .tooltip("Add range at playhead  C")
+                .disabled(disabled)
+                .on_click(cx.listener(|v, event: &gpui_kit::ClickEvent, w, cx| {
+                    v.add_cue_with_bypass(event.modifiers().alt, w, cx)
+                })),
+        )
+}
 pub fn controls(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
     use crate::app::workspace::CopyCue;
     use crate::app::workspace::DuplicateCue;
@@ -250,14 +328,10 @@ pub fn controls(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoEleme
             .min_w_0()
             .px(px(5.0))
             .icon(match id {
-                "add-point" => IconName::MapPin,
-                "add-cue" => IconName::SquarePlus,
                 "duplicate-cue" => IconName::CopyPlus,
                 "rename-cue" => IconName::Pencil,
                 "copy-cue" => IconName::Copy,
-                "paste-cue" => IconName::ClipboardPaste,
-                "undo-cue" => IconName::Undo2,
-                _ => IconName::Redo2,
+                _ => IconName::ClipboardPaste,
             })
             .tooltip(label)
     };
@@ -267,71 +341,49 @@ pub fn controls(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoEleme
         .flex()
         .items_center()
         .gap(px(3.0))
-        .child(
-            button("add-point", "+ Point")
-                .accessibility_label("Add point cue at playhead")
-                .disabled(disabled)
-                .on_click(cx.listener(|v, _, w, cx| {
-                    if v.finish_cue_rename(false, w, cx) {
-                        v.reveal_annotation_layer(w, cx);
-                        let grid = v.snap_grid(w.modifiers().alt);
-                        if let Some(cues) = v.layers.active_cues_mut() {
-                            cues.add_point(v.preview_seconds, grid);
-                        }
-                        v.follow_playback = false;
-                        v.focus.focus(w, cx);
-                        cx.notify();
-                    }
-                })),
-        )
-        .child(
-            button("add-cue", "+ Range")
-                .accessibility_label("Add cue")
-                .tooltip("Add range at playhead  C")
-                .disabled(disabled)
-                .on_click(cx.listener(|v, event: &gpui_kit::ClickEvent, w, cx| {
-                    v.add_cue_with_bypass(event.modifiers().alt, w, cx)
-                })),
-        )
-        .child(
-            button("duplicate-cue", "Duplicate")
-                .accessibility_label("Duplicate selected cue")
-                .disabled(disabled || selected.is_none())
-                .on_click(cx.listener(|v, _, w, cx| v.duplicate_cue(&DuplicateCue, w, cx))),
-        )
-        .child(
-            button("rename-cue", "Rename")
-                .accessibility_label("Rename selected cue")
-                .disabled(disabled || selected.is_none())
-                .on_click(cx.listener(|v, _, w, cx| v.rename_cue(&RenameCue, w, cx))),
-        )
-        .child(
-            button("copy-cue", "Copy")
-                .accessibility_label("Copy selected cue")
-                .disabled(disabled || selected.is_none())
-                .on_click(cx.listener(|v, _, w, cx| v.copy_cue(&CopyCue, w, cx))),
-        )
+        .when(selected.is_some(), |el| {
+            el.child(
+                button("duplicate-cue", "Duplicate")
+                    .accessibility_label("Duplicate selected cue")
+                    .disabled(disabled)
+                    .on_click(cx.listener(|v, _, w, cx| v.duplicate_cue(&DuplicateCue, w, cx))),
+            )
+            .child(
+                button("rename-cue", "Rename")
+                    .accessibility_label("Rename selected cue")
+                    .disabled(disabled)
+                    .on_click(cx.listener(|v, _, w, cx| v.rename_cue(&RenameCue, w, cx))),
+            )
+            .child(
+                button("copy-cue", "Copy")
+                    .accessibility_label("Copy selected cue")
+                    .disabled(disabled)
+                    .on_click(cx.listener(|v, _, w, cx| v.copy_cue(&CopyCue, w, cx))),
+            )
+        })
         .child(
             button("paste-cue", "Paste")
                 .accessibility_label("Paste cue at playhead")
                 .disabled(disabled)
                 .on_click(cx.listener(|v, _, w, cx| v.paste_cue(&PasteCue, w, cx))),
         )
-        .child(
-            div()
-                .id("cue-palette")
-                .test_support()
-                .flex()
-                .gap(px(3.0))
-                .children(CueColor::ALL.map(|color| {
-                    color_button(
-                        format!("cue-color-{}", color.name()),
-                        color,
-                        selected.is_some_and(|cue| cue.color == color),
-                    )
-                    .accessibility_label(format!("{} cue color", color.name()))
-                    .disabled(disabled || selected.is_none())
-                    .on_click(cx.listener(move |v, _, w, cx| v.color_cue(color, w, cx)))
-                })),
-        )
+        .when_some(selected, |el, cue| {
+            el.child(
+                div()
+                    .id("cue-palette")
+                    .test_support()
+                    .flex()
+                    .gap(px(3.0))
+                    .children(CueColor::ALL.map(|color| {
+                        color_button(
+                            format!("cue-color-{}", color.name()),
+                            color,
+                            cue.color == color,
+                        )
+                        .accessibility_label(format!("{} cue color", color.name()))
+                        .disabled(disabled)
+                        .on_click(cx.listener(move |v, _, w, cx| v.color_cue(color, w, cx)))
+                    })),
+            )
+        })
 }

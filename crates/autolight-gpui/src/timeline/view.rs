@@ -94,7 +94,7 @@ pub(crate) fn content(
         .min_w_0()
         .h_full()
         .overflow_hidden()
-        .bg(rgb(0x171719))
+        .bg(rgb(0x151515))
         .when(interactive, |el| {
             el.on_scroll_wheel(cx.listener(Workspace::scroll))
         })
@@ -385,21 +385,6 @@ pub(crate) fn content(
                     })
                 }))
             })
-        })
-        .when(view.sources.original_source().is_none(), |el| {
-            el.child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(8.0))
-                    .when(!view.import.loading, |el| {
-                        el.child(div().text_size(px(20.0)).child("Import audio"))
-                    }),
-            )
         })
         .when(
             interactive && scroll_max > 0.0 && view.layer_viewport_height() > RULER_HEIGHT,

@@ -256,7 +256,7 @@ fn common_layer_menu_adds_and_duplicates_annotation_lanes(cx: &mut TestAppContex
     let id = view.read_with(cx, |v, _| v.layers.selected);
     assert_eq!(id.kind(), LayerKind::Annotations);
     assert_ne!(id, LayerId::Annotations);
-    cx.update(|w, cx| w.click("add-layer", cx));
+    cx.update(|w, cx| w.click(format!("manage-layer-{}", id.key()), cx));
     cx.update(|w, cx| w.click("duplicate-layer", cx));
     assert_ne!(view.read_with(cx, |v, _| v.layers.selected), id);
 }
@@ -531,7 +531,7 @@ fn layer_color_keyboard_and_pointer_keep_menu_open_and_record_undo(cx: &mut Test
             .unwrap()
             .color
     });
-    cx.update(|w, cx| w.click("add-layer", cx));
+    cx.update(|w, cx| w.click(format!("manage-layer-{}", id.key()), cx));
     focus_choice(cx, "layer-color-Coral");
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |v, _| {
@@ -545,7 +545,7 @@ fn layer_color_keyboard_and_pointer_keep_menu_open_and_record_undo(cx: &mut Test
             CueColor::Coral.rgb()
         );
         assert_eq!(v.layers.selected, id);
-        assert_eq!(v.menus.root, Some(Menu::Layers));
+        assert_eq!(v.menus.root, Some(Menu::Manage(id)));
     });
     cx.update(|w, cx| w.click("layer-color-Amber", cx));
     view.read_with(cx, |v, _| {
@@ -558,7 +558,7 @@ fn layer_color_keyboard_and_pointer_keep_menu_open_and_record_undo(cx: &mut Test
                 .color,
             CueColor::Amber.rgb()
         );
-        assert_eq!(v.menus.root, Some(Menu::Layers));
+        assert_eq!(v.menus.root, Some(Menu::Manage(id)));
     });
     cx.simulate_keystrokes("escape");
     cx.update(|w, cx| {

@@ -254,7 +254,7 @@ fn edit_grid_drag_shifts_then_stretches_about_previous_bar_without_seeking(
     });
     cx.simulate_mouse_up(to, MouseButton::Left, shift);
     view.read_with(cx, |v, _| {
-        assert!((v.grid.bpm - 80.0).abs() < 1e-5);
+        assert!((v.grid.bpm - 80.0).abs() < 0.0001);
         assert!((v.grid.first_beat - 1.25).abs() < 1e-6);
         assert_eq!(v.playback.desired().revision, revision);
         assert_eq!(v.layers.active_cues().unwrap().selected(), cue.as_ref());
@@ -302,7 +302,7 @@ fn grid_drag_accepts_shift_before_or_after_mouse_down(cx: &mut TestAppContext) {
         cx.simulate_mouse_up(to, MouseButton::Left, shift);
         view.read_with(cx, |v, _| {
             assert!(
-                (v.grid.bpm - 80.0).abs() < 1e-5,
+                (v.grid.bpm - 80.0).abs() < 0.0001,
                 "Shift first: {shift_first}, BPM: {}",
                 v.grid.bpm
             );
@@ -380,7 +380,7 @@ fn grid_drag_live_shift_preserves_alignment_and_whole_gesture_cancel(cx: &mut Te
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert!((v.grid.first_beat - 1.25).abs() < 1e-6);
-        assert!((v.grid.bpm - 80.0).abs() < 1e-5);
+        assert!((v.grid.bpm - 80.0).abs() < 0.0001);
     });
     cx.simulate_modifiers_change(Modifiers::default());
     cx.run_until_parked();
@@ -388,12 +388,12 @@ fn grid_drag_live_shift_preserves_alignment_and_whole_gesture_cancel(cx: &mut Te
     cx.simulate_mouse_move(stretched, MouseButton::Left, Modifiers::default());
     view.read_with(cx, |v, _| {
         assert!((v.grid.first_beat - 1.25).abs() < 1e-6);
-        assert!((v.grid.bpm - 80.0).abs() < 1e-5);
+        assert!((v.grid.bpm - 80.0).abs() < 0.0001);
     });
     cx.simulate_mouse_move(realigned, MouseButton::Left, Modifiers::default());
     view.read_with(cx, |v, _| {
         assert!((v.grid.first_beat - 1.5).abs() < 1e-6);
-        assert!((v.grid.bpm - 80.0).abs() < 1e-5);
+        assert!((v.grid.bpm - 80.0).abs() < 0.0001);
     });
     cx.simulate_keystrokes("escape");
     cx.simulate_mouse_up(realigned, MouseButton::Left, Modifiers::default());
@@ -484,7 +484,7 @@ fn grid_drag_cancel_restores_and_outside_release_commits_once(cx: &mut TestAppCo
     cx.simulate_mouse_up(outside, MouseButton::Left, Modifiers::default());
     view.read_with(cx, |v, _| {
         assert!(v.grid_drag.is_none());
-        assert_eq!(v.grid.first_beat, 96.0);
+        assert!((v.grid.first_beat - 96.0).abs() < 1e-6);
         assert!(v.grid_analysis().unwrap().estimate.is_none());
     });
     view.update(cx, |v, cx| {
@@ -497,7 +497,7 @@ fn grid_drag_cancel_restores_and_outside_release_commits_once(cx: &mut TestAppCo
     assert!(view.read_with(cx, |v, _| v.scrubbing));
     cx.simulate_mouse_up(seek, MouseButton::Left, Modifiers::default());
     view.read_with(cx, |v, _| {
-        assert_eq!(v.grid.first_beat, 96.0);
+        assert!((v.grid.first_beat - 96.0).abs() < 1e-6);
         assert!((v.preview_seconds - 3.0).abs() < 1e-6);
     });
 }

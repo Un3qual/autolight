@@ -6,6 +6,7 @@ pub(crate) enum Menu {
     HiddenLayers,
     Layers,
     Child(LayerId),
+    Manage(LayerId),
     Audio(LayerId),
     Processor(&'static str),
 }

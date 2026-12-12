@@ -11,6 +11,7 @@ use gpui_kit::{
 use std::collections::BTreeSet;
 
 mod ui;
+pub(crate) const PANEL_WIDTH: f32 = 288.0;
 pub(crate) use ui::{panel, toggle};
 
 gpui_kit::actions!(annotation_browser, [ToggleAnnotationBrowser]);
@@ -238,6 +239,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.sources.original_source().is_none() {
+            return;
+        }
+        self.resizing_rail = false;
         self.annotation_browser.open = !self.annotation_browser.open;
         self.annotation_browser.menu = None;
         if self.annotation_browser.open {
