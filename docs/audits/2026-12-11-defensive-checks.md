@@ -1,5 +1,26 @@
 # Defensive checks and test coverage · 11 December 2026
 
+**Implemented through `570571fe`.** All 14 findings and seven smaller cleanups were applied. The review below describes the original code at `ed580d5f`. Its line numbers and test filters refer to that revision. To inspect a former test, use `git show ed580d5f:<path>`.
+
+| Findings | Commit | Result |
+| --- | --- | --- |
+| 1–2 | `1aa55c67` | Replaced test-only freshness predicates with real capture, retained-handle, scheduling and completion checks. Replacing either Region Filter input at the same binding rejects the late child. |
+| 5 | `2ce9d5a6` | Exercised refused detector choices, inactive settings, failed imports and live invalidation with zero band weights. Removed the 101 percent draft and the no-op NaN injections. |
+| 6, 12 | `d1299f9d` | Read fixture durations from the input source, moved beat value tests to analysis and app, and reused admitted beat timestamps during grid fitting. |
+| 3–4, 8, 14 | `8f6216e5` | Gave invalid rows, samples and group counts to their constructors or settings validators. Shared ordered event copying. Simplified preparation reuse, inclusive ranges and progress arithmetic. |
+| 9, 13 | `5bd8da30` | Kept checks at PCM boundaries and simplified import, Energy extraction, spectrogram resolution and SCNet statistics. |
+| 10–11 | `1e359a52` | Reused borrowed records in graph and placement queries. Removed the unreachable insertion error. |
+| Waveform spans | `aabc8992` | Verified bounds on built-in themes and scaled spans directly in the renderer. |
+| 7, PCM buffer | `570571fe` | Kept ordering at the sole sender, made receiver revision tracking test-only and removed the redundant frame cap floor. |
+
+**Scope and limits.** Public numerical inputs remain checked. The app's `test-support` feature no longer exposes `Queries::cached_input_matches`. Consumers can use the specific input, display and scheduling queries described in finding 2. If a decoder changes to an unsupported format midstream, the import loop now reports the format change. The old injected NaN stall was outside the editor path and its cause remains unknown. No timing or audio quality improvement was measured.
+
+The Rust diff against `52c98947` removes 271 lines net across 75 files, including 211 fewer lines in test paths. The four groups under “Checks I would keep” remain in place.
+
+**Verification.** All [workspace gates](../PROCESS.md#verification) passed. The locked release run passed 1,205 tests with 44 ignored. Separately, the silent native playback check passed with device access at 96 kHz stereo and a 512-frame buffer. It reported zero stream errors, zero EQ capture drops and 20 dropped visualizer blocks with no reader.
+
+## Original review
+
 **Report only, reviewed at `ed580d5f`.** I searched the 493 tracked Rust files across all six crates and traced selected checks through constructors, callers, and tests. Findings 1–6 cover tests that bypass production behavior or repeat checks from another suite. Findings 7–14 identify production checks whose inputs are already constrained. The final table covers small local cleanups.
 
 The highest priority is to make stale-result and invalid-input tests fail when the relevant production policy breaks. A malformed float can be legitimate input to a parser, a public Rust function, or a PCM reader. Once that boundary rejects it, a downstream test needs a different way to exercise its own behavior.

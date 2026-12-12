@@ -2,12 +2,12 @@
 
 ## Handoff
 
-**Status** — Implementing the [defensive code and test audit](audits/2026-12-11-defensive-checks.md) from `52c98947`.
+**Status** — Complete. All 14 [defensive code and test findings](audits/2026-12-11-defensive-checks.md) and seven smaller cleanups are implemented through `570571fe`.
 
-**Changed** — Finding 7 and the buffer cap cleanup. The callback trusts FIFO session and revision order while preserving worker retirement and receipt tracking across seeks.
+**Changed** — Tests exercise real rejection and publication paths. Filters, Energy analysis, graph queries and live EQ now rely on checks owned by their producers. The audit maps findings to commits and records the test-support API change.
 
-**Verification** — 55 playback release tests passed, three ignored. The silent native test passed separately with device access, zero stream errors and EQ capture drops, 20 unread visualizer blocks dropped. Formatting, strict Clippy, docs and diff checks passed.
+**Verification** — All [workspace gates](PROCESS.md#verification) passed. Locked release tests passed 1,205 with 44 ignored. The separate silent native test passed with device access at 96 kHz stereo and 512 frames. Zero stream errors and EQ capture drops. The unread visualizer queue dropped 20 blocks.
 
-**Blockers** — None.
+**Blockers** — None. The earlier synthetic NaN stall remains unexplained. The sensitivity editor cannot submit that value.
 
-**Next batch** — Run workspace release tests and build GPUI. Record the audit disposition and final results. Finish with the [workspace gates](PROCESS.md#verification).
+**Next batch** — No further cleanup selected. See [roadmap proposals](ROADMAP.md#proposals) for product decisions.
