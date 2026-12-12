@@ -266,7 +266,7 @@ pub(crate) fn rail_row(
         interactive,
         true,
         true,
-        &view.input_path(row.layer.id),
+        &view.layer_path(row.layer.id),
         cx,
     )
 }
@@ -316,7 +316,7 @@ pub(super) fn row_with_labels(
             .px(px(4.0))
             .py_0()
             .disabled(!interactive)
-            .accessibility_label(format!("Select {} → {} layer", path, name))
+            .accessibility_label(format!("Select {path} layer"))
             // Keep a child so Kit retains normal title-button sizing offscreen.
             .child(
                 div()
@@ -526,7 +526,7 @@ pub(super) fn row_with_labels(
                                         })
                                         .child(
                                             crate::processing::inputs::listening::listen_control(
-                                                view, id, cx,
+                                                view, id, path, cx,
                                             ),
                                         ),
                                 )

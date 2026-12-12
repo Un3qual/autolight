@@ -34,6 +34,7 @@ fn action_button(
 
 pub fn grid_toggle(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
     toolbar_icon("grid-toggle", IconName::Grid3x3)
+        .selected(view.grid_visible)
         .toggled(view.grid_visible)
         .accessibility_label(if view.grid_visible {
             "Beat grid visible"
@@ -47,6 +48,7 @@ pub fn grid_toggle(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoEl
 
 pub fn snap_toggle(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
     toolbar_icon("cue-snap", IconName::Magnet)
+        .selected(view.snap_enabled)
         .toggled(view.snap_enabled)
         .accessibility_label(if view.snap_enabled {
             "Cue snapping on"
@@ -59,6 +61,7 @@ pub fn snap_toggle(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoEl
 }
 pub fn edit_toggle(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
     toolbar_icon("grid-edit-toggle", IconName::PencilRuler)
+        .selected(view.grid_edit_mode)
         .toggled(view.grid_edit_mode)
         .accessibility_label(if view.grid_edit_mode {
             "Edit grid on"
@@ -72,6 +75,7 @@ pub fn edit_toggle(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoEl
 pub fn follow_toggle(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
     toolbar_icon("follow", IconName::LocateFixed)
         .accessibility_label("Follow playback")
+        .selected(view.follow_playback)
         .toggled(view.follow_playback)
         .disabled(view.sources.original_source().is_none())
         .tooltip("Follow playback · Pan, zoom or scrub to suspend")

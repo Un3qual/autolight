@@ -99,7 +99,7 @@ pub(super) fn layout_rows(visible: Vec<(Layer, usize)>, height: f32) -> Vec<Row>
         .filter(|r| r.layer.id.kind().is_audio() && !r.layer.collapsed && r.layer.height.is_none())
         .count();
     let audio_height = if audio_count > 0 {
-        (spare / audio_count as f32).clamp(48.0, 230.0)
+        (spare / audio_count as f32).max(48.0)
     } else {
         0.0
     };

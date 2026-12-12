@@ -646,6 +646,15 @@ fn new_song_starts_with_audio_and_cues_and_reuses_requested_analysis(cx: &mut Te
         );
         assert!(v.grid_analysis_layer.is_none());
     });
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(1200.0), gpui_kit::px(740.0)));
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert!(
+            w.find("lane-audio").bounds().size.height > w.find("cue-lane").bounds().size.height
+        );
+        w.click("inspector-toggle", cx);
+    });
     for _ in 0..2 {
         cx.update(|w, cx| w.click("analysis", cx));
         cx.update(|w, cx| w.click("analysis-energy", cx));
@@ -653,6 +662,7 @@ fn new_song_starts_with_audio_and_cues_and_reuses_requested_analysis(cx: &mut Te
             assert_eq!(v.layers.records().len(), 3);
             let id = v.layers.selected;
             assert_eq!(id.kind(), LayerKind::Energy);
+            assert!(v.inspector_open);
             assert_eq!(v.layers.name(id), "Energy");
             assert!(v.layers.expanded(id));
         });

@@ -463,7 +463,13 @@ fn render_control(
                     .aria_label(format!("{label}: {display}{unit}"))
                     .h(px(20.0))
                     .w_full()
-                    .child(Slider::new(&parameter.state).disabled(disabled).w_full()),
+                    .child(
+                        Slider::new(&parameter.state)
+                            .disabled(disabled)
+                            .bg(rgb(0xa6a6a6))
+                            .text_color(rgb(0xf4f4f4))
+                            .w_full(),
+                    ),
             )
         })
 }

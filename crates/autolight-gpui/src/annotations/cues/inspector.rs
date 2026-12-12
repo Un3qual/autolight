@@ -1,4 +1,5 @@
 use super::{Cue, CueColor, CueEditor};
+use crate::timeline::time_label;
 use crate::{app::workspace::Workspace, layers::LayerId};
 use gpui_kit::component::{
     Disableable, Sizable,
@@ -75,14 +76,8 @@ impl CueInspector {
         let (name, start, end) = match (&self.current, active) {
             (Some(cue), Some(editor)) => (
                 cue.name.clone(),
-                format!("{:.9}", editor.seconds(cue.start_frame))
-                    .trim_end_matches('0')
-                    .trim_end_matches('.')
-                    .to_owned(),
-                format!("{:.9}", editor.seconds(cue.end_frame))
-                    .trim_end_matches('0')
-                    .trim_end_matches('.')
-                    .to_owned(),
+                time_label(editor.seconds(cue.start_frame), true),
+                time_label(editor.seconds(cue.end_frame), true),
             ),
             _ => (String::new(), String::new(), String::new()),
         };
@@ -92,15 +87,43 @@ impl CueInspector {
     }
     pub fn apply(&mut self, editor: &mut CueEditor, cx: &App) -> Result<bool, &'static str> {
         let name = self.name.read(cx).value();
-        let start = self.start.read(cx).value().trim().parse::<f64>();
-        let end = self.end.read(cx).value().trim().parse::<f64>();
-        let result = match (start, end) {
-            (Ok(start), Ok(end)) => editor.edit_selected(&name, start, end),
-            _ => Err("Enter start and end in seconds."),
-        };
+        let result = editor
+            .selected()
+            .ok_or("Select a cue first.")
+            .and_then(|cue| {
+                let start = cue_time(
+                    &self.start.read(cx).value(),
+                    editor.seconds(cue.start_frame),
+                )?;
+                let end = if cue.is_point() {
+                    start
+                } else {
+                    cue_time(&self.end.read(cx).value(), editor.seconds(cue.end_frame))?
+                };
+                Ok((start, end))
+            })
+            .and_then(|(start, end)| editor.edit_selected(&name, start, end));
         self.error = result.as_ref().err().map(|message| message.to_string());
         result
     }
+}
+
+fn cue_time(text: &str, original: f64) -> Result<f64, &'static str> {
+    let text = text.trim();
+    // The display rounds to milliseconds. Editing another field must keep the original frame.
+    if text == time_label(original, true) {
+        return Ok(original);
+    }
+    let invalid = "Enter a time as minutes:seconds or decimal seconds.";
+    let Some((minutes, seconds)) = text.split_once(':') else {
+        return text.parse().map_err(|_| invalid);
+    };
+    let minutes = minutes.parse::<u32>().map_err(|_| invalid)?;
+    let seconds = seconds.parse::<f64>().map_err(|_| invalid)?;
+    if !(0.0..60.0).contains(&seconds) {
+        return Err(invalid);
+    }
+    Ok(f64::from(minutes) * 60.0 + seconds)
 }
 
 pub fn inspector(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
@@ -172,17 +195,13 @@ pub fn inspector(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElem
                         &view.inspector.name,
                     )))
                     .child(div().w(px(160.0)).child(field(
-                        if point {
-                            "Time (seconds)"
-                        } else {
-                            "Start (seconds)"
-                        },
+                        if point { "Time" } else { "Start" },
                         "cue-start",
                         &view.inspector.start,
                     )))
                     .when(!point, |el| {
                         el.child(div().w(px(160.0)).child(field(
-                            "End (seconds)",
+                            "End",
                             "cue-end",
                             &view.inspector.end,
                         )))
@@ -244,9 +263,9 @@ fn source(view: &Workspace, cx: &Context<Workspace>) -> impl IntoElement {
             else {
                 return panel;
             };
-            let mut detected = crate::timeline::time_label(p.detected_seconds, true);
+            let mut detected = time_label(p.detected_seconds, true);
             if let Some(end) = p.detected_end_seconds {
-                detected.push_str(&format!(" – {}", crate::timeline::time_label(end, true)));
+                detected.push_str(&format!(" – {}", time_label(end, true)));
             }
             panel
                 .child(

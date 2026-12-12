@@ -68,8 +68,8 @@ impl Workspace {
     pub(crate) fn audio_source_ref(&self, id: LayerId) -> Option<&Arc<SourceSnapshot>> {
         self.input_queries().audio_source_ref(id)
     }
-    pub fn input_path(&self, id: LayerId) -> String {
-        let mut path = Vec::new();
+    pub fn layer_path(&self, id: LayerId) -> String {
+        let mut path = vec![self.layers.name(id)];
         let mut parent = self.layers.binding(id).and_then(|b| b.parent);
         while let Some(id) = parent {
             path.push(self.layers.name(id));

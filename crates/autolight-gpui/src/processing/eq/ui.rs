@@ -24,6 +24,12 @@ pub fn inspector(
     let Some(_) = view.filter_editor(id) else {
         return div().into_any_element();
     };
+    let input = view
+        .layers
+        .record(id)
+        .and_then(|r| r.parent)
+        .map(|id| view.layers.name(id))
+        .unwrap_or_else(|| "Original audio".into());
     let rate = view.eq_sample_rate(id);
     let disabled = view.import.loading || frequency_bounds(rate).is_err();
     let error = view.job(id).and_then(|job| job.message.clone());
@@ -40,6 +46,19 @@ pub fn inspector(
                 .gap(px(5.0))
                 .child(super::spectrum_ui::selector(view, id, cx))
                 .child(super::spectrum_ui::overlays(view, id, cx))
+                .child(div().flex_1().min_w_0())
+                .child(
+                    crate::app::presentation::secondary_text()
+                        .id("eq-routing")
+                        .test_support()
+                        .truncate()
+                        .min_w_0()
+                        .child(format!("{input} → {}", view.layers.name(id))),
+                )
+                .when(
+                    view.eq_band_audition.is_some_and(|(layer, _)| layer == id),
+                    |el| el.child(" · Audition"),
+                )
                 .when(view.processing_visible(id), |el| {
                     el.child(
                         view.progress_button(
@@ -76,7 +95,7 @@ pub fn inspector(
                     .test_support()
                     .aria_label(message.clone())
                     .flex_shrink_0()
-                    .text_size(px(10.0))
+                    .text_size(px(12.0))
                     .text_color(rgb(0xffb9a1))
                     .truncate()
                     .child(message),

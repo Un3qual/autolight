@@ -19,13 +19,14 @@ pub(crate) fn choice_button(
     popup: &gpui_kit::Entity<gpui_kit::component::popover::PopoverState>,
     choose: impl Fn(&mut Workspace, &mut gpui_kit::Window, &mut Context<Workspace>) + Clone + 'static,
 ) -> Button {
+    let label = label.into();
     activate_choice(
         Button::new(id)
             .ghost()
             .small()
-            .label(label)
             .w_full()
-            .justify_start(),
+            .accessibility_label(label.clone())
+            .child(div().w_full().text_left().truncate().child(label)),
         owner,
         popup,
         choose,

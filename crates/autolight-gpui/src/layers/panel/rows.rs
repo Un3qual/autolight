@@ -41,7 +41,7 @@ impl Inputs {
             row,
             visual: true,
             name: view.layers.name(id),
-            path: view.input_path(id),
+            path: view.layer_path(id),
             detector: (id.kind() == LayerKind::Events)
                 .then(|| view.layers.detector(id).map(|c| c.detector.name()))
                 .flatten(),

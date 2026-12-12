@@ -215,24 +215,21 @@ pub fn inspector(
                 applied.method.scale()
             )
         }
-        LayerKind::Audio => source.map_or_else(
-            || "Original audio · Empty".into(),
-            |s| {
-                format!(
-                    "Original audio · {} Hz · {} channels",
-                    s.sample_rate, s.channels
-                )
-            },
-        ),
         LayerKind::OnsetStrength => "Onset strength · Relative attack energy".into(),
-        LayerKind::Harmonic
+        LayerKind::Audio
+        | LayerKind::Harmonic
         | LayerKind::Percussive
         | LayerKind::Stem
         | LayerKind::Density
         | LayerKind::FrequencyBalance => view.layers.name(id),
         _ => format!(
-            "{} · {count} suggestions{}",
+            "{} · {count} {}{}",
             view.layers.name(id),
+            if count == 1 {
+                "suggestion"
+            } else {
+                "suggestions"
+            },
             if selected_count > usize::from(!sections) {
                 format!(" · {selected_count} selected")
             } else if sections {
@@ -329,8 +326,8 @@ pub fn inspector(
             };
             el.child(
                 div()
-                    .text_size(px(10.0))
-                    .text_color(rgb(0x93939e))
+                    .text_size(px(11.0))
+                    .text_color(rgb(0xb5b5b5))
                     .child(scale),
             )
         })
@@ -432,20 +429,10 @@ pub fn inspector(
         });
     let frame = crate::app::presentation::inspector_frame("layer-inspector")
         .h_auto()
-        .min_h(px(88.0))
-        .py(px(10.0))
+        .min_h(px(68.0))
+        .py(px(7.0))
         .justify_center()
-        .gap(px(if energy {
-            5.0
-        } else if sections {
-            6.0
-        } else if descriptor {
-            8.0
-        } else if separation || stem {
-            7.0
-        } else {
-            5.0
-        }))
+        .gap(px(5.0))
         .child(header)
         .map(|el| {
             crate::layers::inspector::form::inspector_controls(
@@ -502,19 +489,18 @@ pub fn inspector(
         .test_support()
         .when(separation, |el| el.role(gpui_kit::accesskit::Role::Label))
         .aria_label(status.clone())
-        .text_size(px(if warning { 11.0 } else { 10.0 }))
+        .text_size(px(12.0))
         .text_color(rgb(if warning {
             0xffc4c4
         } else if sections && error.is_some() {
             0xffb3ad
-        } else if separation {
-            0xa5a5ae
         } else {
-            0x93939e
+            0xb5b5b5
         }))
         .when(energy, |el| el.flex_1().min_w_0())
         .when(warning, |el| el.font_weight(gpui_kit::FontWeight::MEDIUM))
         .when(!warning && !separation, |el| el.truncate())
+        .when(!status_present, |el| el.h_0())
         .child(status);
     frame
         .child(if energy {

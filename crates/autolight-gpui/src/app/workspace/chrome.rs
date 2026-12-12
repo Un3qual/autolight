@@ -4,7 +4,7 @@ use gpui_kit::{
     Context, IntoElement, TestSupportExt,
     assets::IconName,
     component::{
-        Disableable, Sizable,
+        Disableable, Selectable, Sizable,
         button::{Button, ButtonVariants},
     },
     div,
@@ -275,6 +275,7 @@ impl Workspace {
             .child(separator())
             .child(
                 toolbar_icon("inspector-toggle", IconName::PanelBottom)
+                    .selected(self.inspector_open)
                     .toggled(self.inspector_open)
                     .tooltip("Show or hide inspector")
                     .accessibility_label("Inspector")

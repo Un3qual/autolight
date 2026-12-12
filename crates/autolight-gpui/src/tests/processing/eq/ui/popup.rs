@@ -52,6 +52,7 @@ fn eq_ui_band_popup_is_inside_window_and_can_be_dismissed(cx: &mut TestAppContex
         let popup = w.find("eq-band-popup").bounds();
         assert!(popup.left() >= px(0.0) && popup.right() <= px(820.0));
         assert!(popup.top() >= px(0.0) && popup.bottom() <= px(460.0));
+        assert!(!popup.intersects(&w.find("eq-routing").bounds()));
         for name in [
             "eq-frequency-value",
             "eq-gain-value",
@@ -522,6 +523,7 @@ fn eq_ui_popup_follows_handle_drag_beyond_plot_edges(cx: &mut TestAppContext) {
         );
         assert!(popup.left() >= px(0.0) && popup.right() <= px(820.0));
         assert!(popup.top() >= px(0.0) && popup.bottom() <= px(460.0));
+        assert!(!popup.intersects(&w.find("eq-routing").bounds()));
         (w.find("eq-handle-3").bounds().center(), popup)
     });
     cx.simulate_mouse_down(handle, MouseButton::Left, Modifiers::default());

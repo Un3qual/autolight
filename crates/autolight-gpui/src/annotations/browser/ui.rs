@@ -5,7 +5,7 @@ use gpui_kit::{
     Context, IntoElement, TestSupportExt,
     assets::IconName,
     component::{
-        Disableable, Sizable,
+        Disableable, Selectable, Sizable,
         button::{Button, ButtonVariants},
         input::Input,
         popover::Popover,
@@ -18,6 +18,7 @@ use gpui_kit::{
 pub(crate) fn toggle(view: &Workspace, cx: &mut Context<Workspace>) -> Button {
     toolbar_icon("annotation-browser-toggle", IconName::ListMusic)
         .size(px(32.0))
+        .selected(view.annotation_browser.open)
         .toggled(view.annotation_browser.open)
         .accessibility_label("Annotation browser")
         .tooltip("Annotations  ⇧⌘A")
@@ -183,15 +184,15 @@ fn item(view: &Workspace, index: usize, cx: &mut Context<Workspace>) -> gpui_kit
         )
         .child(
             div()
-                .w(px(70.0))
+                .w(px(76.0))
                 .flex_shrink_0()
                 .flex()
                 .flex_col()
                 .gap(px(2.0))
                 .font_family(".AppleSystemUIFontMonospaced")
-                .text_size(px(11.0))
+                .text_size(px(12.0))
                 .child(crate::timeline::time_label(entry.seconds, true))
-                .child(div().text_size(px(10.0)).text_color(rgb(0x90909c)).child(
+                .child(div().text_size(px(11.0)).text_color(rgb(0xb5b5b5)).child(
                     if cue.is_point() {
                         "Point".into()
                     } else {
@@ -210,8 +211,8 @@ fn item(view: &Workspace, index: usize, cx: &mut Context<Workspace>) -> gpui_kit
                 .child(
                     div()
                         .truncate()
-                        .text_size(px(10.0))
-                        .text_color(rgb(0x9b9ba6))
+                        .text_size(px(11.0))
+                        .text_color(rgb(0xb5b5b5))
                         .child(format!("{} · {}", source.name, processor(cue))),
                 ),
         )
@@ -251,12 +252,13 @@ pub(crate) fn panel(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoE
                 .items_center()
                 .gap(px(6.0))
                 .child(div().flex_1().child("Annotations"))
-                .child(
-                    div()
-                        .text_size(px(10.0))
-                        .text_color(rgb(0x9b9ba6))
-                        .child(format!("{} / {}", browser.rows.len(), browser.total)),
-                )
+                .child(div().text_size(px(11.0)).text_color(rgb(0xb5b5b5)).child(
+                    if browser.total == browser.rows.len() {
+                        browser.total.to_string()
+                    } else {
+                        format!("{} of {}", browser.rows.len(), browser.total)
+                    },
+                ))
                 .children(
                     [
                         (
@@ -328,7 +330,7 @@ pub(crate) fn panel(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoE
                 div()
                     .p(px(18.0))
                     .text_size(px(12.0))
-                    .text_color(rgb(0x9b9ba6))
+                    .text_color(rgb(0xb5b5b5))
                     .child(if browser.total == 0 {
                         "No annotations"
                     } else {

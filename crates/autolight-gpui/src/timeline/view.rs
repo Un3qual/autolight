@@ -78,8 +78,8 @@ pub(crate) fn content(
                         ((time - viewport.start_seconds) * viewport.pixels_per_second) as f32 + 7.0,
                     ))
                     .top(px(if grid.is_some() { 5.0 } else { 11.0 }))
-                    .text_size(px(10.0))
-                    .text_color(rgb(0xababaf))
+                    .text_size(px(11.0))
+                    .text_color(rgb(0xc5c5c5))
                     .child(time_label(time, step < 1.0)),
             )
         });
@@ -270,14 +270,14 @@ pub(crate) fn content(
                                     point(x, bounds.origin.y),
                                     size(px(1.0), bounds.size.height),
                                 ),
-                                rgb(0xa5cdff),
+                                rgb(0xfafafa),
                             ));
                             window.paint_quad(fill(
                                 Bounds::new(
                                     point(x - px(3.0), bounds.origin.y),
-                                    size(px(7.0), px(7.0)),
+                                    size(px(7.0), px(5.0)),
                                 ),
-                                rgb(0xa5cdff),
+                                rgb(0xfafafa),
                             ));
                         }
                     }
@@ -324,8 +324,8 @@ pub(crate) fn content(
                                                     as f32
                                                     + 4.0))
                                                 .top(px(22.0))
-                                                .text_size(px(9.0))
-                                                .text_color(rgb(0x83838c))
+                                                .text_size(px(11.0))
+                                                .text_color(rgb(0xababab))
                                                 .child(format!("{}", tick.index + 1))
                                         }),
                                 )
@@ -340,7 +340,7 @@ pub(crate) fn content(
                                             .absolute()
                                             .left(px(x as f32 + 4.0))
                                             .top(px(22.0))
-                                            .text_size(px(9.0))
+                                            .text_size(px(11.0))
                                             .text_color(rgb(0xd9c9b8))
                                             .child("Anchor")
                                             .test_support(),
