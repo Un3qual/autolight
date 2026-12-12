@@ -4,10 +4,10 @@
 
 **Status** — Implementing the [defensive code and test audit](audits/2026-12-11-defensive-checks.md) from `52c98947`.
 
-**Changed** — Built-in waveform mappings now own span bounds. The renderer scales those spans directly and the catalog tests check ordered normalized geometry.
+**Changed** — Finding 7 and the buffer cap cleanup. The callback trusts FIFO session and revision order while preserving worker retirement and receipt tracking across seeks.
 
-**Verification** — 71 GPUI release tests passed covering waveform painting, themes, layer moves and graph freshness.
+**Verification** — 55 playback release tests passed, three ignored. The silent native test passed separately with device access, zero stream errors and EQ capture drops, 20 unread visualizer blocks dropped. Formatting, strict Clippy, docs and diff checks passed.
 
 **Blockers** — None.
 
-**Next batch** — Keep live EQ ordering in the sender and simplify the PCM buffer cap. Finish with the [workspace gates](PROCESS.md#verification).
+**Next batch** — Run workspace release tests and build GPUI. Record the audit disposition and final results. Finish with the [workspace gates](PROCESS.md#verification).

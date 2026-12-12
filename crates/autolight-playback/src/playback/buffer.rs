@@ -50,7 +50,7 @@ pub(super) fn pcm_buffer(channels: u16, rate: u32) -> (PcmWriter, BufferedStream
     let channels_len = usize::from(channels);
     // Keep at least 50 ms ahead of the worker's 8 ms poll, in complete source
     // frames. Preserve the small-format reserve; cap extreme rates at 8 MiB.
-    let max_frames = (8 * 1024 * 1024 / std::mem::size_of::<f32>() / channels_len).max(1);
+    let max_frames = 8 * 1024 * 1024 / std::mem::size_of::<f32>() / channels_len;
     let frames = (rate as usize)
         .div_ceil(20)
         .max(16_384_usize.div_ceil(channels_len))

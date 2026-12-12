@@ -59,7 +59,7 @@ pub(crate) struct Receiver {
     retire: rtrb::Producer<Processor>,
     retire_controls: rtrb::Producer<EqControl>,
     failure: Arc<AtomicBool>,
-    session: EqSessionId,
+    #[cfg(test)]
     revision: u64,
     frames: u64,
 }
@@ -99,7 +99,7 @@ pub(crate) fn channel(
             retire,
             retire_controls,
             failure,
-            session,
+            #[cfg(test)]
             revision: 0,
             frames: 0,
         },
@@ -186,15 +186,12 @@ impl Receiver {
                 // Reserve retirement capacity before popping any owned plan.
                 // A worker can free slots concurrently, but cannot take ours.
                 let available = self.retire_controls.slots().min(2);
+                // The sole sender enqueues this session's controls in increasing revision order.
                 for _ in 0..available {
-                    if let Ok(target) = self.consumer.pop() {
-                        if target.session == self.session && target.revision > self.revision {
-                            if let Some(previous) = latest.replace(target) {
-                                let _ = self.retire_controls.push(previous);
-                            }
-                        } else {
-                            let _ = self.retire_controls.push(target);
-                        }
+                    if let Ok(target) = self.consumer.pop()
+                        && let Some(previous) = latest.replace(target)
+                    {
+                        let _ = self.retire_controls.push(previous);
                     }
                 }
                 if let Some(target) = latest {
@@ -205,7 +202,10 @@ impl Receiver {
                     } else {
                         audition.clear_target();
                     }
-                    self.revision = target.revision;
+                    #[cfg(test)]
+                    {
+                        self.revision = target.revision;
+                    }
                     // Receipt belongs to the logical session/edit, not this receiver.
                     // Track it even with capture off, and retire its Arc with the target.
                     let first_receipt = target
