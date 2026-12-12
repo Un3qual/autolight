@@ -166,35 +166,12 @@ fn onset_acceptance_and_real_settings_controls_preserve_audio_cues_and_cached_cu
     );
 }
 #[gpui_kit::test]
-fn invalid_settings_do_not_replace_output_and_successful_import_rejects_pending_onsets(
+fn failed_import_retains_onsets_and_successful_import_rejects_pending_onsets(
     cx: &mut TestAppContext,
 ) {
     let (view, cx, _) = setup(cx);
     view.update(cx, |v, cx| {
         crate::tests::support::install_event_scene(v, LayerId::Events, output());
-        cx.notify();
-    });
-    cx.update(|window, cx| view.update(cx, |v, cx| v.select_layer(LayerId::Events, window, cx)));
-    cx.update(|_window, cx| {
-        view.update(cx, |v, cx| {
-            v.set_numeric_value(LayerId::Events, "sensitivity", f32::NAN, cx)
-        })
-    });
-    cx.run_until_parked();
-    view.read_with(cx, |v, cx| {
-        assert_eq!(v.layers.events_result(&LayerId::Events).unwrap().run, 1);
-        assert_eq!(
-            v.numeric_controls_for(LayerId::Events).unwrap()["sensitivity"].value(cx),
-            50.0
-        );
-        assert!(
-            v.numeric_controls_for(LayerId::Events)
-                .unwrap()
-                .error
-                .is_none()
-        );
-    });
-    view.update(cx, |v, cx| {
         let result = v
             .layers
             .events_result(&LayerId::Events)

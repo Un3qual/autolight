@@ -92,12 +92,6 @@ fn regions_state_first_publication_multiple_modes_and_exact_input(cx: &mut TestA
         );
         assert_eq!(v.layers.energy_result(&LayerId::Energy).unwrap().run, 1);
     });
-    view.update(cx, |v, cx| {
-        assert!(
-            v.set_and_submit_events(above, DetectorSettings::default(), cx)
-                .is_err()
-        )
-    });
 }
 
 fn pending_copy(cx: &mut TestAppContext, parent: bool, flush: bool) {

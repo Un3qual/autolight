@@ -94,26 +94,6 @@ fn energy_changes_state_default_and_first_parent_publication(cx: &mut TestAppCon
             DetectorSettings::Changes(ChangeSettings::default())
         );
         assert!(!v.input_stale(LayerId::Changes));
-        for settings in [
-            DetectorSettings::default(),
-            DetectorSettings::AdaptivePeaks(Default::default()),
-        ] {
-            assert_ne!(settings.kind(), child.settings.kind());
-        }
-    });
-    view.update(cx, |v, cx| {
-        assert!(
-            v.set_and_submit_events(LayerId::Changes, DetectorSettings::default(), cx)
-                .is_err()
-        );
-        assert!(
-            v.set_and_submit_events(
-                LayerId::Events,
-                DetectorSettings::Changes(Default::default()),
-                cx
-            )
-            .is_err()
-        );
     });
 }
 

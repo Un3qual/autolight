@@ -71,3 +71,44 @@ fn density_missing_events_matches_live_demand_even_when_audio_is_ready() {
             .contains("Density")
     );
 }
+
+#[test]
+fn detector_choices_depend_on_layer_and_parent_kind() {
+    use crate::layers::InputBinding;
+    use LayerKind as K;
+    use autolight_analysis::event_detection::DetectorKind as D;
+
+    let points = [D::Peaks, D::Crossings];
+    for (kind, parent, allowed) in [
+        (
+            K::Events,
+            LayerId::OnsetStrength,
+            &[D::Peaks, D::Crossings, D::AdaptivePeaks][..],
+        ),
+        (K::Events, LayerId::Energy, &points),
+        (K::Changes, LayerId::Energy, &[D::Changes]),
+        (K::Regions, LayerId::Energy, &[D::Regions]),
+        (K::BeatFilter, LayerId::Events, &[D::BeatFilter]),
+        (K::RegionFilter, LayerId::Events, &[D::RegionFilter]),
+    ] {
+        let binding = InputBinding {
+            parent: Some(parent),
+            revision: 0,
+        };
+        for detector in [
+            D::Peaks,
+            D::Crossings,
+            D::AdaptivePeaks,
+            D::Changes,
+            D::Regions,
+            D::BeatFilter,
+            D::RegionFilter,
+        ] {
+            assert_eq!(
+                kind.accepts_detector(binding, detector),
+                allowed.contains(&detector),
+                "{kind:?} under {parent:?} with {detector:?}"
+            );
+        }
+    }
+}

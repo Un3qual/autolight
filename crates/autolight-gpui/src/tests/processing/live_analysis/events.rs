@@ -15,19 +15,86 @@ fn explicit_analysis_reruns_the_active_draft_and_preserves_inactive_controls(
         draft
     });
     cx.run_until_parked();
-    view.update(cx, |v, cx| {
+    view.read_with(cx, |v, _| {
         assert_eq!(v.layers.detector(id), Some(&draft));
         assert_eq!(v.layers.events_result(&id).unwrap().run, 2);
+    });
+}
+
+#[gpui_kit::test]
+fn explicit_events_require_a_ready_parent_and_a_compatible_draft(cx: &mut TestAppContext) {
+    let (view, cx, _) = setup(cx);
+    let id = LayerId::Events;
+    view.update(cx, |v, cx| {
         let generation = v.job(id).unwrap().queue().generation;
-        v.layers.detector_mut(id).unwrap().sensitivity = 101.0;
-        assert!(v.submit_events(id, cx).is_err());
+        assert_eq!(
+            v.submit_events(id, cx).unwrap_err(),
+            "Analyze the parent Onset Strength layer first"
+        );
         assert_eq!(v.job(id).unwrap().queue().generation, generation);
-        assert!(v.queue_live_update(id, true, cx).is_err());
-        assert!(matches!(
-            v.job(id).unwrap().queue().intent,
-            Some(Intent::Invalid)
+    });
+    prepare(&view, cx);
+    view.update(cx, |v, cx| {
+        let generation = v.job(id).unwrap().queue().generation;
+        let published = v.layers.events_result(&id).unwrap().output.clone().unwrap();
+        v.layers.edit_settings(id, |draft| {
+            let crate::document::settings::Settings::Detector(c) = draft else {
+                panic!()
+            };
+            c.detector = crate::processing::event_detection::DetectorKind::Changes;
+        });
+        assert_eq!(
+            v.submit_events(id, cx).unwrap_err(),
+            "Detector is incompatible with this layer"
+        );
+        assert_eq!(v.job(id).unwrap().queue().generation, generation);
+        assert!(Arc::ptr_eq(
+            &published,
+            v.layers
+                .events_result(&id)
+                .unwrap()
+                .output
+                .as_ref()
+                .unwrap()
         ));
-        *v.layers.detector_mut(id).unwrap() = draft;
+    });
+}
+
+#[gpui_kit::test]
+fn all_zero_band_weights_supersede_pending_energy_edits(cx: &mut TestAppContext) {
+    let (view, cx, _) = setup(cx);
+    let id = LayerId::Energy;
+    let previous = view.update(cx, |v, cx| {
+        crate::tests::support::install_energy_steps(v);
+        let previous = v.layers.energy_result(&id).unwrap().output.clone().unwrap();
+        let config = v.layers.energy_mut(id).unwrap();
+        config.method = methods::Method::Multiband;
+        config.band = methods::Band::Weighted;
+        v.set_numeric_value(id, "weight-low", 0.0, cx);
+        v.set_numeric_value(id, "weight-mid", 0.0, cx);
+        v.queue_live_update(id, false, cx).unwrap();
+        assert!(v.job(id).unwrap().queue().pending.is_some());
+
+        v.set_numeric_value(id, "weight-high", 0.0, cx);
+        assert!(v.queue_live_update(id, true, cx).is_err());
+        let queue = v.job(id).unwrap().queue();
+        assert!(matches!(queue.intent, Some(Intent::Invalid)));
+        assert!(queue.pending.is_none());
+        previous
+    });
+    cx.executor().advance_clock(Duration::from_millis(150));
+    cx.run_until_parked();
+    view.read_with(cx, |v, _| {
+        assert!(Arc::ptr_eq(
+            &previous,
+            v.layers
+                .energy_result(&id)
+                .unwrap()
+                .output
+                .as_ref()
+                .unwrap()
+        ));
+        assert!(!v.live_running(id));
     });
 }
 

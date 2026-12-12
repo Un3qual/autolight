@@ -113,15 +113,12 @@ fn curve_events_ui_adaptive_peaks_is_unavailable_under_energy(cx: &mut TestAppCo
     cx.update(|_, cx| {
         view.update(cx, |v, cx| {
             let published = v.layers.events_result(&id).unwrap().output.clone().unwrap();
+            let generation = v.job(id).unwrap().queue().generation;
             v.set_event_detector(id, DetectorKind::AdaptivePeaks, cx);
             assert_eq!(v.layers.detector(id).unwrap().detector, DetectorKind::Peaks);
             assert_eq!(v.layers.detector_settings(id).unwrap(), published.settings);
             assert!(!v.input_stale(id));
 
-            // Simulate an incompatible draft that bypassed the menu guard.
-            v.layers.detector_mut(id).unwrap().detector = DetectorKind::AdaptivePeaks;
-            let generation = v.job(id).unwrap().queue().generation;
-            assert!(v.submit_events(id, cx).is_err());
             assert_eq!(v.job(id).unwrap().queue().generation, generation);
             assert!(Arc::ptr_eq(
                 v.layers
