@@ -32,12 +32,7 @@ fn completed_beats_reuse_unshifted_events_and_keep_offsets_local(cx: &mut TestAp
             output.audio_input = Some(v.analysis_source(LayerId::Beats).unwrap().provenance());
 
             let token = v.begin_job(LayerId::Beats).unwrap();
-            v.publish_test_beats(
-                LayerId::Beats,
-                &token,
-                Ok(output),
-                source.duration_seconds(),
-            );
+            v.publish_test_beats(LayerId::Beats, &token, Ok(output));
             v.layers
                 .analysis_result_mut(&LayerId::Beats)
                 .unwrap()
@@ -259,7 +254,7 @@ fn seed(v: &mut crate::app::workspace::Workspace, source: Arc<WaveformSource>) {
     let token = v.begin_job(LayerId::Beats).unwrap();
     let mut output = BeatAnalysis::from_events(vec![0.25, 0.75], vec![0.25], 2.0).unwrap();
     output.audio_input = Some(input);
-    v.publish_test_beats(LayerId::Beats, &token, Ok(output), 2.0);
+    v.publish_test_beats(LayerId::Beats, &token, Ok(output));
     let input = v
         .analysis_source(LayerId::OnsetStrength)
         .unwrap()

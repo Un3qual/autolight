@@ -468,12 +468,7 @@ fn duplicate_completed_results_keep_identity_provenance_and_cached_sets(cx: &mut
             );
             assert!(v.jobs.get(&copy).unwrap().token().is_none());
             let copied_token = v.begin_job(copy).unwrap();
-            v.publish_test_beats(
-                copy,
-                &original_token,
-                Err("wrong instance".into()),
-                f64::INFINITY,
-            );
+            v.publish_test_beats(copy, &original_token, Err("wrong instance".into()));
             assert!(Arc::ptr_eq(
                 v.jobs.get(&copy).unwrap().token().unwrap(),
                 &copied_token

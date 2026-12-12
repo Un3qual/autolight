@@ -128,7 +128,6 @@ fn manual_grid_edit_cancels_pending_detection(cx: &mut gpui_kit::TestAppContext)
                     error_ms: 10.0,
                 }),
             }),
-            f64::INFINITY,
         );
         assert_eq!(v.grid.bpm, 130.0);
         assert!(v.grid_analysis().unwrap().estimate.is_none());

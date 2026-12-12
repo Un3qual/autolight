@@ -317,7 +317,6 @@ fn layer_brightness_follows_heard_clock_and_clears_during_seek_pause_and_replace
                     )
                     .unwrap(),
                 ),
-                f64::INFINITY,
             );
             v.layers
                 .test_record_mut(LayerId::Downbeats)

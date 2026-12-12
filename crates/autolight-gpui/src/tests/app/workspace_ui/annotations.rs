@@ -760,7 +760,6 @@ fn event_lane_review_acceptance_and_rerun_preserve_authored_cues_and_audio(
             v.grid_analysis_layer.unwrap_or(LayerId::Beats),
             &token,
             Ok(event_output()),
-            f64::INFINITY,
         );
         v.layers
             .test_record_mut(LayerId::Downbeats)
@@ -813,7 +812,6 @@ fn event_lane_review_acceptance_and_rerun_preserve_authored_cues_and_audio(
             v.grid_analysis_layer.unwrap_or(LayerId::Beats),
             &token,
             Ok(event_output()),
-            f64::INFINITY,
         );
         assert_eq!(
             v.layers.active_cues().unwrap().selected().unwrap().name,
@@ -840,7 +838,6 @@ fn command_click_accepts_multiple_events_as_one_undo_action(cx: &mut TestAppCont
             v.grid_analysis_layer.unwrap_or(LayerId::Beats),
             &token,
             Ok(event_output()),
-            f64::INFINITY,
         );
         v.layers.active_cues_mut().unwrap().add(4.0);
         v.history_changed(cx);

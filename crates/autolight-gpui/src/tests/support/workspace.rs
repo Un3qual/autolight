@@ -85,12 +85,17 @@ impl Workspace {
         id: LayerId,
         token: &Arc<AtomicBool>,
         result: Result<crate::processing::beat_detection::BeatAnalysis, String>,
-        duration: f64,
     ) -> bool {
         let published = self.publish_result(id, token, result, |v, id| {
             v.analysis_result_mut(&id).map(|s| &mut s.completed)
         });
         if published == crate::processing::jobs::Outcome::Published {
+            let duration = self
+                .analysis_source(id)
+                .unwrap()
+                .audio
+                .source
+                .duration_seconds();
             self.layers
                 .analysis_result_mut(&id)
                 .unwrap()

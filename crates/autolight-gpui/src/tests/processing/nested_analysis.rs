@@ -112,7 +112,6 @@ fn nested_review_clipboard_keeps_deep_provenance(cx: &mut TestAppContext) {
                 v.grid_analysis_layer.unwrap_or(LayerId::Beats),
                 &token,
                 Ok(output),
-                8193.0 / 48000.0,
             );
             v.select_event_at(beats, 0.05, w, cx);
             v.accept_event(w, cx);
@@ -407,7 +406,6 @@ fn nested_analysis_stale_acceptance_and_frozen_history(cx: &mut TestAppContext) 
                 v.grid_analysis_layer.unwrap_or(LayerId::Beats),
                 &token,
                 Ok(output),
-                1.0,
             );
             v.layers
                 .analysis_result_mut(&v.grid_analysis_layer.unwrap_or(LayerId::Beats))

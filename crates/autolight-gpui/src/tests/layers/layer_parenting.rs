@@ -116,7 +116,6 @@ fn layer_parenting_completed_results_reject_changed_input(cx: &mut TestAppContex
                         v.grid_analysis_layer.unwrap_or(LayerId::Beats),
                         &token,
                         Ok(output),
-                        1.0,
                     );
                 }
                 id
@@ -360,7 +359,6 @@ fn layer_parenting_preserves_reorder_unprocessed_and_manual_moves(cx: &mut TestA
                 v.grid_analysis_layer.unwrap_or(LayerId::Beats),
                 &token,
                 Ok(output),
-                8193.0 / 48000.0,
             );
             let alias = v.add_layer(LayerKind::Audio, w, cx).unwrap();
             v.reparent_layer(

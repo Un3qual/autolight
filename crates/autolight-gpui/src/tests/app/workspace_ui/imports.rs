@@ -28,7 +28,6 @@ fn successful_replacement_cannot_keep_an_old_detection(cx: &mut gpui_kit::TestAp
                     error_ms: 10.0,
                 }),
             }),
-            f64::INFINITY,
         );
         assert!(v.grid_analysis().unwrap().estimate.is_none());
     });

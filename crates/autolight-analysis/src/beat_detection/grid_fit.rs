@@ -10,16 +10,18 @@ pub struct Estimate {
 // The model resolves events to 20 ms. Fit integer beat indices over stable
 // windows, then across the track; median gaps alone bias many common tempos.
 pub fn fit_grid(beats: &[f32], downbeats: &[f32], duration: f64) -> Result<Estimate, String> {
-    let unstable = "Beats vary too much for a constant grid. Set BPM and beat 1 manually.";
-    if !duration.is_finite()
-        || duration <= 0.0
-        || beats
-            .iter()
-            .any(|t| !t.is_finite() || *t < 0.0 || f64::from(*t) > duration)
-        || !beats.is_sorted_by(|a, b| a < b)
-    {
+    if !duration.is_finite() || duration <= 0.0 || !super::valid_timestamps(beats, duration) {
         return Err("Invalid beat timestamps.".into());
     }
+    fit_validated(beats, downbeats, duration)
+}
+
+pub(super) fn fit_validated(
+    beats: &[f32],
+    downbeats: &[f32],
+    duration: f64,
+) -> Result<Estimate, String> {
+    let unstable = "Beats vary too much for a constant grid. Set BPM and beat 1 manually.";
     let times: Vec<f64> = beats
         .iter()
         .copied()

@@ -270,3 +270,53 @@ fn review_matches_acceptance_for_subsets_of_equal_time_events() {
     assert_eq!(layers.pending_count(&selection, path), 0);
     assert_eq!(accept(&mut layers, &selection), 0);
 }
+
+#[test]
+fn beat_offsets_clip_to_the_track_and_reapply_from_the_original() {
+    use autolight_analysis::beat_detection::grid_fit::Estimate;
+    use autolight_analysis::beat_grid::BeatGrid;
+
+    let mut state = crate::document::results::beats::AnalysisState::default();
+    let mut output =
+        BeatAnalysis::from_events(vec![0.25, 0.75, 1.75], vec![0.25, 1.75], 2.0).unwrap();
+    output.grid = Ok(Estimate {
+        grid: BeatGrid::new(128.0, 0.137, 2.0).unwrap(),
+        bar_aligned: true,
+        error_ms: 10.0,
+    });
+    state.completed.publish(output);
+    state.accept_output(2.0);
+
+    state.set_offset_seconds(0.5, 2.0).unwrap();
+    let shifted = state.output.as_ref().unwrap();
+    assert_eq!(shifted.beats, [0.75, 1.25]);
+    assert_eq!(shifted.downbeats, [0.75]);
+    assert!((state.estimate.unwrap().grid.first_beat - 0.637).abs() < 1e-9);
+
+    state.set_offset_seconds(-0.5, 2.0).unwrap();
+    let shifted = state.output.as_ref().unwrap();
+    assert_eq!(shifted.beats, [0.25, 1.25]);
+    assert_eq!(shifted.downbeats, [1.25]);
+
+    state.set_offset_seconds(0.0, 2.0).unwrap();
+    assert!(Arc::ptr_eq(
+        state.output.as_ref().unwrap(),
+        state.unshifted_output().unwrap()
+    ));
+}
+
+#[test]
+fn rejected_beat_offset_preserves_the_reviewed_output() {
+    let mut state = crate::document::results::beats::AnalysisState::default();
+    state
+        .completed
+        .publish(BeatAnalysis::from_events(vec![0.25], vec![], 2.0).unwrap());
+    state.accept_output(2.0);
+    state.set_offset_seconds(0.25, 2.0).unwrap();
+    let output = state.output.clone().unwrap();
+    let run = state.completed.run;
+    assert!(state.set_offset_seconds(f64::NAN, 2.0).is_err());
+    assert_eq!(state.offset_seconds, 0.25);
+    assert_eq!(state.completed.run, run);
+    assert!(Arc::ptr_eq(&output, state.output.as_ref().unwrap()));
+}

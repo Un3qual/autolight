@@ -347,7 +347,6 @@ fn accepting_and_pasting_recreate_a_removed_annotation_target(cx: &mut TestAppCo
                     )
                     .unwrap(),
                 ),
-                f64::INFINITY,
             );
             v.select_event_at(
                 LayerId::Beats,
@@ -396,7 +395,6 @@ fn duplicate_processor_acceptance_keeps_origin_and_destination_instances(cx: &mu
                     )
                     .unwrap(),
                 ),
-                f64::INFINITY,
             );
             let second = v.duplicate_layer(LayerId::Beats, window, cx).unwrap();
             v.layers.test_record_mut(v.layers.selected).unwrap().label = "Second beat".into();

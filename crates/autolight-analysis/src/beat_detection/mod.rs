@@ -1,6 +1,6 @@
 //! Validated beat timestamps and deterministic constant-grid fitting.
 pub mod grid_fit;
-use grid_fit::{Estimate, fit_grid};
+use grid_fit::Estimate;
 
 #[derive(Clone, Debug)]
 pub struct Detection {
@@ -14,22 +14,25 @@ impl Detection {
         downbeats: Vec<f32>,
         duration: f64,
     ) -> Result<Self, String> {
-        for events in [&beats, &downbeats] {
-            if !duration.is_finite()
-                || duration <= 0.0
-                || events
-                    .iter()
-                    .any(|t| !t.is_finite() || *t < 0.0 || f64::from(*t) > duration)
-                || !events.is_sorted_by(|a, b| a < b)
-            {
-                return Err("Beat model returned invalid timestamps.".into());
-            }
+        if !duration.is_finite()
+            || duration <= 0.0
+            || !valid_timestamps(&beats, duration)
+            || !valid_timestamps(&downbeats, duration)
+        {
+            return Err("Beat model returned invalid timestamps.".into());
         }
-        let grid = fit_grid(&beats, &downbeats, duration);
+        let grid = grid_fit::fit_validated(&beats, &downbeats, duration);
         Ok(Self {
             beats,
             downbeats,
             grid,
         })
     }
+}
+
+fn valid_timestamps(events: &[f32], duration: f64) -> bool {
+    events
+        .iter()
+        .all(|&t| (0.0..=duration).contains(&f64::from(t)))
+        && events.is_sorted_by(|a, b| a < b)
 }

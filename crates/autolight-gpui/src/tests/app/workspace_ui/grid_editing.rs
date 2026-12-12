@@ -450,7 +450,6 @@ fn grid_drag_cancel_restores_and_outside_release_commits_once(cx: &mut TestAppCo
                         error_ms: 10.0,
                     }),
                 }),
-                f64::INFINITY,
             );
             cx.notify();
         })
