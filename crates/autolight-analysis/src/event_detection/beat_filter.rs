@@ -19,7 +19,7 @@ pub fn filter(
         .as_deref()
         .ok_or("This parent does not supply event strengths")?;
     let n = events.times.len();
-    let total = n.saturating_mul(2).max(1);
+    let total = 2 * n;
     checkpoint(0, total, cancel, progress)?;
     // Intrinsic alignment, ordering and values are owned by DetectedEvents.
     // This boundary adds track-domain and eligible-parent checks.
@@ -44,21 +44,10 @@ pub fn filter(
     };
     let width = 60.0 / grid.bpm * beats;
     let minimum = settings.minimum_strength_percent / 100.0;
-    let mut output = DetectedEvents::scored_points();
-    let mut parent_indices = Vec::new();
-    let mut append = |index: usize| {
-        if output.push_scored_point(
-            f64::from(events.times[index]),
-            duration,
-            events.kinds[index],
-            strengths[index],
-        ) {
-            parent_indices.push(index);
-        }
-    };
+    let mut output = FilteredEvents::scored_points();
     let mut winner: Option<(f64, usize)> = None;
     for (i, (&time, &strength)) in events.times.iter().zip(strengths).enumerate() {
-        checkpoint(n.saturating_add(i), total, cancel, progress)?;
+        checkpoint(n + i, total, cancel, progress)?;
         if strength < minimum {
             continue;
         }
@@ -70,21 +59,18 @@ pub fn filter(
                 }
             }
             Some((_, index)) => {
-                append(index);
+                output.retain_point(events, index, strengths[index]);
                 winner = Some((group, i));
             }
             None => winner = Some((group, i)),
         }
     }
     if let Some((_, index)) = winner {
-        append(index);
+        output.retain_point(events, index, strengths[index]);
     }
     if cancel.load(Ordering::Relaxed) {
         return Err("Event filtering cancelled.".into());
     }
     progress.report(1, 1);
-    Ok(FilteredEvents {
-        events: output,
-        parent_indices,
-    })
+    Ok(output)
 }

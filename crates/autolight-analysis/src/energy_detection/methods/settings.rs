@@ -138,16 +138,15 @@ impl Config {
     /// Checks all numerical values without changing them, including inactive controls.
     /// Resolve authored drafts before validation; numerical entry points remain defensive.
     pub fn validate(self) -> Result<Self, String> {
-        let within = |v: f32, range: RangeInclusive<f32>| v.is_finite() && range.contains(&v);
-        if !within(self.smoothing_seconds, Self::SMOOTHING_SECONDS)
-            || !within(self.aggregation_seconds, Self::AGGREGATION_SECONDS)
-            || !within(self.attack_seconds, Self::ATTACK_SECONDS)
-            || !within(self.release_seconds, Self::RELEASE_SECONDS)
-            || !within(self.novelty_seconds, Self::NOVELTY_SECONDS)
+        if !Self::SMOOTHING_SECONDS.contains(&self.smoothing_seconds)
+            || !Self::AGGREGATION_SECONDS.contains(&self.aggregation_seconds)
+            || !Self::ATTACK_SECONDS.contains(&self.attack_seconds)
+            || !Self::RELEASE_SECONDS.contains(&self.release_seconds)
+            || !Self::NOVELTY_SECONDS.contains(&self.novelty_seconds)
             || !self
                 .band_weights
                 .iter()
-                .all(|v| within(*v, Self::BAND_WEIGHT))
+                .all(|v| Self::BAND_WEIGHT.contains(v))
             || !self.band_weights.iter().any(|v| *v > 0.0)
         {
             return Err("Use smoothing 0.05–10 s, time bins 0.05–30 s, attack 0.005–10 s, release 0.005–30 s, contrast window 0.25–15 s and band weights 0–10 (at least one positive).".into());

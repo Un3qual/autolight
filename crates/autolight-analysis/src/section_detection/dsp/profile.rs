@@ -107,7 +107,6 @@ impl Profile {
     fn validate(&self, cancel: &AtomicBool) -> Result<(), String> {
         if !self.duration.is_finite()
             || self.duration < 0.0
-            || !self.step_seconds.is_finite()
             || !(0.05..=5.0).contains(&self.step_seconds)
             || (self.duration / self.step_seconds).ceil() != self.features.len() as f64
             || self.levels_db.len() != self.features.len()

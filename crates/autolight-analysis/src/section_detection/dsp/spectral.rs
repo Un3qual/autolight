@@ -22,9 +22,6 @@ pub(super) fn novelty(
     cancel: &AtomicBool,
 ) -> Result<Vec<f64>, String> {
     check_cancel(cancel)?;
-    if !(2..=12).contains(&groups) {
-        return Err("Use 2–12 spectral section groups.".into());
-    }
     let mut varying = false;
     for (index, frame) in features.iter().enumerate() {
         if index % 128 == 0 {

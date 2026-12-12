@@ -8,7 +8,7 @@ fn points(times: Vec<f32>) -> DetectedEvents {
         times,
         vec![EventKind::RisingCrossing; n],
         None,
-        Some((0..n).map(|i| i as f32 / n.max(1) as f32).collect()),
+        Some((0..n).map(|i| i as f32 / n as f32).collect()),
     )
     .unwrap()
 }
@@ -39,6 +39,10 @@ fn region_filter_membership_preserves_original_columns_and_duplicate_times() {
         )
         .unwrap();
         assert_eq!(output.parent_indices, indices);
+        assert_eq!(
+            output.events.has_equal_times(),
+            mode == RegionFilterMode::Outside
+        );
         assert_eq!(
             output.events.times(),
             indices

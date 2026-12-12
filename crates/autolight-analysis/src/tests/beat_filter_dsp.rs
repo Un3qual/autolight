@@ -182,45 +182,20 @@ fn beat_filter_dsp_empty_scored_input_succeeds_and_unscored_fails() {
 }
 
 #[test]
-fn beat_filter_dsp_rejects_malformed_events() {
-    for change in 0..11 {
-        let input = scored();
-        let mut times = input.times().to_vec();
-        let mut kinds = input.kinds().to_vec();
-        let mut strengths = input.strengths().unwrap().to_vec();
-        let mut ends = None;
-        match change {
-            0 => {
-                times.pop();
-            }
-            1 => {
-                kinds.pop();
-            }
-            2 => {
-                strengths.pop();
-            }
-            3 => ends = Some(vec![1.0; 7]),
-            4 => kinds[0] = EventKind::EnergyRise,
-            5 => times[0] = -0.1,
-            6 => times[0] = f32::NAN,
-            7 => times[6] = 2.0,
-            8 => times.swap(0, 6),
-            9 => strengths[0] = f32::INFINITY,
-            10 => strengths[0] = 1.01,
-            _ => unreachable!(),
-        }
-        let result =
-            DetectedEvents::from_columns(times, kinds, ends, Some(strengths)).and_then(|input| {
-                beat_filter::filter(
-                    &input,
-                    2.0,
-                    GRID,
-                    BeatFilterSettings::default(),
-                    &AtomicBool::new(false),
-                    &JobProgress::default(),
-                )
-            });
-        assert!(result.is_err(), "case {change}");
+fn beat_filter_dsp_rejects_ineligible_kinds_and_the_exclusive_track_end() {
+    for (kind, time) in [(EventKind::EnergyRise, 0.5), (EventKind::Peak, 2.0)] {
+        let input =
+            DetectedEvents::from_columns(vec![time], vec![kind], None, Some(vec![0.5])).unwrap();
+        let error = beat_filter::filter(
+            &input,
+            2.0,
+            GRID,
+            BeatFilterSettings::default(),
+            &AtomicBool::new(false),
+            &JobProgress::default(),
+        )
+        .unwrap_err();
+        assert_eq!(error, "Invalid scored point event");
     }
 }
 

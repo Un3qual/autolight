@@ -22,6 +22,24 @@ pub struct FilteredEvents {
     pub events: DetectedEvents,
     pub parent_indices: Vec<usize>,
 }
+
+impl FilteredEvents {
+    fn scored_points() -> Self {
+        Self {
+            events: DetectedEvents::scored_points(),
+            parent_indices: Vec::new(),
+        }
+    }
+
+    // Filters retain an ordered subset of already checked rows.
+    fn retain_point(&mut self, parent: &DetectedEvents, index: usize, strength: f32) {
+        debug_assert!(self.parent_indices.last().is_none_or(|&last| last < index));
+        self.events.append_time(parent.times[index]);
+        self.events.kinds.push(parent.kinds[index]);
+        self.events.strengths.get_or_insert_default().push(strength);
+        self.parent_indices.push(index);
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum EventKind {
     AdaptivePeak,
@@ -97,7 +115,7 @@ impl DetectedEvents {
             })
             || strengths
                 .as_ref()
-                .is_some_and(|v| v.iter().any(|s| !s.is_finite() || !(0.0..=1.0).contains(s)))
+                .is_some_and(|v| v.iter().any(|s| !(0.0..=1.0).contains(s)))
         {
             return Err("Invalid event row".into());
         }
@@ -172,7 +190,7 @@ impl DetectedEvents {
         kind: EventKind,
         strength: f32,
     ) -> bool {
-        if self.ends.is_some() || !strength.is_finite() || !(0.0..=1.0).contains(&strength) {
+        if !(0.0..=1.0).contains(&strength) {
             return false;
         }
         let Some(time) = self.point_time(time, duration) else {
@@ -188,8 +206,7 @@ impl DetectedEvents {
     }
     /// Appends the producer's already-rounded/clipped region edges as one row.
     pub fn push_region(&mut self, start: f32, end: f32, kind: EventKind) -> bool {
-        if self.strengths.is_some() || !self.accepts_time(start) || !end.is_finite() || end <= start
-        {
+        if !self.accepts_time(start) || !end.is_finite() || end <= start {
             return false;
         }
         let Some(ends) = &mut self.ends else {
@@ -203,10 +220,8 @@ impl DetectedEvents {
     }
 
     pub fn range(&self, index: usize) -> Option<(f64, f64)> {
-        let start = f64::from(*self.times.get(index)?);
-        let end = f64::from(*self.ends.as_ref()?.get(index)?);
-        (start.is_finite() && end.is_finite() && start >= 0.0 && start < end)
-            .then_some((start, end))
+        let end = *self.ends.as_ref()?.get(index)?;
+        Some((f64::from(self.times[index]), f64::from(end)))
     }
     /// Last region in start order containing this time, with exclusive ends.
     pub fn region_at(&self, time: f64) -> Option<usize> {

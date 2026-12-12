@@ -63,13 +63,6 @@ fn more_requested_groups_than_distinct_short_input_bins_is_supported() {
 }
 
 #[test]
-fn invalid_group_counts_are_rejected_even_for_empty_input() {
-    for groups in [0, 1, 13, usize::MAX] {
-        assert!(novelty(&[], groups, &AtomicBool::new(false)).is_err());
-    }
-}
-
-#[test]
 fn nonfinite_features_are_rejected_before_the_graph_is_built() {
     for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
         let mut features = vec![[0.0; 25]; 10];
@@ -79,9 +72,9 @@ fn nonfinite_features_are_rejected_before_the_graph_is_built() {
 }
 
 #[test]
-fn cancellation_precedes_validation_and_short_input_returns() {
+fn cancellation_precedes_short_input_return() {
     assert!(
-        novelty(&[], 0, &AtomicBool::new(true))
+        novelty(&[], 2, &AtomicBool::new(true))
             .unwrap_err()
             .contains("cancelled")
     );

@@ -9,14 +9,14 @@ pub(super) fn prepare(
     progress: &JobProgress,
 ) -> Result<Vec<(f64, f64)>, String> {
     let n = curve.values().len();
-    let total = n.saturating_mul(4);
+    let total = 4 * n;
     let available_end = curve.duration().min(n as f64 * curve.step_seconds());
     let entry = settings.entry / 100.0;
     let exit = settings.exit / 100.0;
     let mut active = None;
     let mut raw = Vec::new();
     for (i, &value) in curve.values().iter().enumerate() {
-        checkpoint(n.saturating_add(i), total, cancel, progress)?;
+        checkpoint(n + i, total, cancel, progress)?;
         let time = i as f64 * curve.step_seconds();
         if time >= available_end {
             break;
@@ -57,18 +57,13 @@ pub(super) fn select(
     progress: &JobProgress,
 ) -> Result<DetectedEvents, String> {
     let n = curve.values().len();
-    let total = n.saturating_mul(4);
+    let total = 4 * n;
     let available_end = curve.duration().min(n as f64 * curve.step_seconds());
     let gap = f64::from(settings.join_gap_seconds);
     let tolerance = |seconds: f64| (2.0 * f64::from(f32::EPSILON) * seconds.max(1.0)).max(1e-9);
     let mut merged: Vec<(f64, f64)> = Vec::new();
     for (i, (start, end)) in raw.iter().copied().enumerate() {
-        checkpoint(
-            n.saturating_mul(2).saturating_add(i),
-            total,
-            cancel,
-            progress,
-        )?;
+        checkpoint(2 * n + i, total, cancel, progress)?;
         if let Some(last) = merged.last_mut()
             && gap > 0.0
             && start > last.1
@@ -86,12 +81,7 @@ pub(super) fn select(
     };
     let mut output = DetectedEvents::regions();
     for (i, (start, end)) in merged.into_iter().enumerate() {
-        checkpoint(
-            n.saturating_mul(3).saturating_add(i),
-            total,
-            cancel,
-            progress,
-        )?;
+        checkpoint(3 * n + i, total, cancel, progress)?;
         if end - start + tolerance(minimum) < minimum {
             continue;
         }

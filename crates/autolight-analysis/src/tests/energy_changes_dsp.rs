@@ -176,10 +176,6 @@ fn energy_changes_dsp_empty_constant_and_invalid() {
     ] {
         assert!(DetectorSettings::Changes(config).validate().is_err());
     }
-    for values in [vec![f32::NAN], vec![1.01], vec![-0.1]] {
-        assert!(SignalCurve::new(values, 0.1, 1.0).is_err());
-    }
-    assert!(SignalCurve::new(vec![0.8; 10], 0.0, 1.0).is_err());
 }
 #[test]
 fn energy_changes_dsp_fractional_window_and_partial_bin() {

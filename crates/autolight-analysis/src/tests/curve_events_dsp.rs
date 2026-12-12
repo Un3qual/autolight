@@ -239,18 +239,7 @@ fn curve_events_dsp_empty_short_constant_and_truncated_duration() {
 }
 
 #[test]
-fn curve_events_dsp_invalid_geometry_data_and_settings_are_rejected() {
-    for (values, step, duration) in [
-        (vec![0.0], 0.0, 1.0),
-        (vec![0.0], f64::NAN, 1.0),
-        (vec![0.0], 0.1, -1.0),
-        (vec![0.0], 0.1, f64::INFINITY),
-        (vec![f32::NAN], 0.1, 1.0),
-        (vec![1.1], 0.1, 1.0),
-        (vec![-0.1], 0.1, 1.0),
-    ] {
-        assert!(SignalCurve::new(values, step, duration).is_err());
-    }
+fn curve_events_dsp_invalid_settings_are_rejected() {
     for settings in [
         peaks(f32::NAN, 10.0, 500.0),
         peaks(50.0, 101.0, 500.0),

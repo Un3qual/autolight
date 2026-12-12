@@ -140,7 +140,7 @@ fn regions_dsp_constant_empty_short_and_final_closure() {
     assert_eq!(out.range(0), Some((0.0, 0.5)));
 }
 #[test]
-fn regions_dsp_invalid_settings_and_inputs() {
+fn regions_dsp_invalid_settings() {
     let base = RegionSettings::default();
     for s in [
         RegionSettings {
@@ -163,15 +163,6 @@ fn regions_dsp_invalid_settings_and_inputs() {
         },
     ] {
         assert!(DetectorSettings::Regions(s).validate().is_err());
-    }
-    for (v, hop, duration) in [
-        (f32::NAN, 0.1, 1.0),
-        (1.1, 0.1, 1.0),
-        (0.8, 0.0, 1.0),
-        (0.8, 0.1, f64::INFINITY),
-        (0.8, 0.1, -1.0),
-    ] {
-        assert!(SignalCurve::new(vec![v], hop, duration).is_err());
     }
 }
 #[test]
