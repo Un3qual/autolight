@@ -63,17 +63,13 @@ pub(in crate::timeline) fn paint(
                     .max(px(1.0));
                 theme.spans(&features, &mut spans);
                 for &span in &spans {
-                    if let Some((y, height)) =
-                        crate::timeline::waveform::theme::span_bounds(span, y.into(), height.into())
-                    {
-                        window.paint_quad(fill(
-                            Bounds::new(
-                                point(bounds.origin.x + px(left as f32), px(y)),
-                                size(px((right - left) as f32), px(height)),
-                            ),
-                            rgb(span.color),
-                        ));
-                    }
+                    window.paint_quad(fill(
+                        Bounds::new(
+                            point(bounds.origin.x + px(left as f32), y + height * span.from),
+                            size(px((right - left) as f32), height * (span.to - span.from)),
+                        ),
+                        rgb(span.color),
+                    ));
                 }
             }
         },

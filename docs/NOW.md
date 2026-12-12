@@ -4,10 +4,10 @@
 
 **Status** — Implementing the [defensive code and test audit](audits/2026-12-11-defensive-checks.md) from `52c98947`.
 
-**Changed** — Findings 10 and 11. Move validation relies on sibling and ancestry rules. Input queries, recipes and dependency traversal use the borrowed record for bindings, typed results and secondary sources.
+**Changed** — Built-in waveform mappings now own span bounds. The renderer scales those spans directly and the catalog tests check ordered normalized geometry.
 
-**Verification** — 103 app release tests passed, including two public consumer tests. Two ignored tests remained skipped.
+**Verification** — 71 GPUI release tests passed covering waveform painting, themes, layer moves and graph freshness.
 
 **Blockers** — None.
 
-**Next batch** — Simplify waveform span projection and check the built-in theme catalog. Finish with the [workspace gates](PROCESS.md#verification).
+**Next batch** — Keep live EQ ordering in the sender and simplify the PCM buffer cap. Finish with the [workspace gates](PROCESS.md#verification).
