@@ -266,12 +266,12 @@ impl Transform {
     }
 }
 pub(super) fn stats(values: &[f32]) -> (f32, f32) {
-    let mean = values.iter().map(|v| f64::from(*v)).sum::<f64>() / values.len().max(1) as f64;
+    let mean = values.iter().map(|v| f64::from(*v)).sum::<f64>() / values.len() as f64;
     let variance = values
         .iter()
         .map(|v| (f64::from(*v) - mean).powi(2))
         .sum::<f64>()
-        / values.len().saturating_sub(1).max(1) as f64;
+        / (values.len() - 1) as f64;
     (mean as f32, variance.sqrt() as f32)
 }
 

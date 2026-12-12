@@ -30,6 +30,7 @@ pub fn analyze(
     Ok(profile)
 }
 
+// Production input comes from PcmReader through read_chunks, in complete frames.
 pub(super) struct Stream {
     rate: u32,
     channels: usize,
@@ -48,8 +49,6 @@ pub(super) struct Stream {
 }
 impl Stream {
     pub(super) fn new(rate: u32, channels: u16) -> Result<Self, String> {
-        autolight_audio::validate_channels(usize::from(channels))?;
-        autolight_audio::validate_sample_rate(rate)?;
         let bin_frames = (f64::from(rate) * STEP_SECONDS).round() as usize;
         let n = bin_frames.next_power_of_two();
         let fft = RealFftPlanner::new().plan_fft_forward(n);
@@ -89,9 +88,6 @@ impl Stream {
     pub(super) fn push(&mut self, samples: &[f32], cancel: &AtomicBool) -> Result<(), String> {
         check_cancel(cancel)?;
         for &sample in samples {
-            if !sample.is_finite() {
-                return Err("Audio contains nonfinite samples.".into());
-            }
             self.samples.push(sample);
             self.total_samples += 1;
             if self.samples.len() == self.bin_frames * self.channels {
@@ -194,9 +190,7 @@ impl Stream {
     }
     pub(super) fn finish(mut self, cancel: &AtomicBool) -> Result<Profile, String> {
         check_cancel(cancel)?;
-        if !self.samples.len().is_multiple_of(self.channels) {
-            return Err("Audio has an incomplete sample frame.".into());
-        }
+        debug_assert!(self.samples.len().is_multiple_of(self.channels));
         if !self.samples.is_empty() {
             self.flush(cancel)?;
         }

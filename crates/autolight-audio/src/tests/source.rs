@@ -7,6 +7,12 @@ use crate::{
 use std::fs;
 
 #[test]
+fn raw_output_rejects_unsupported_pcm_formats() {
+    assert!(PcmWriter::raw(48000, 3).is_err());
+    assert!(PcmWriter::raw(7999, 1).is_err());
+}
+
+#[test]
 fn owned_pcm_checks_the_expected_domain_and_file_version() {
     let mut writer = PcmWriter::raw(44100, 2).unwrap();
     writer.write(&[0.25, -0.5, 1.0, -1.0]).unwrap();

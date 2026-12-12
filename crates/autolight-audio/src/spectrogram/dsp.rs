@@ -124,7 +124,6 @@ pub fn read_tile(
         .ok_or("Invalid spectrogram FFT size")?;
     let fpc = key
         .frames_per_column()
-        .filter(|&n| n > 0)
         .ok_or("Invalid spectrogram time resolution")?;
     let first = key
         .index

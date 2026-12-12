@@ -38,19 +38,19 @@ fn load_audio_file(
     let mut writer: Option<PcmWriter> = None;
     let mut decoded = Vec::<f32>::new();
     while let Some((rate, channels)) = input.read_chunk(&mut decoded)? {
-        crate::validate_channels(usize::from(channels))?;
-        crate::validate_sample_rate(rate)?;
-        if writer.is_none() {
-            writer = Some(PcmWriter::new(rate, channels)?);
-        }
-        let writer = writer.as_mut().ok_or("Audio contains no samples")?;
-        let spec = writer.spec();
-        if spec.sample_rate != rate || spec.channels != channels {
-            return Err(
-                "Audio changes sample rate or channel count; convert it to a single format first"
-                    .into(),
-            );
-        }
+        let writer = match writer.as_mut() {
+            Some(writer) => {
+                let spec = writer.spec();
+                if spec.sample_rate != rate || spec.channels != channels {
+                    return Err(
+                        "Audio changes sample rate or channel count; convert it to a single format first"
+                            .into(),
+                    );
+                }
+                writer
+            }
+            None => writer.insert(PcmWriter::new(rate, channels)?),
+        };
         writer.write(&decoded)?;
         if let Some(total) = expected_frames {
             progress.report(writer.frames(), total);

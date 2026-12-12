@@ -62,11 +62,6 @@ fn energy_preparation_timing() {
     }
 }
 
-#[test]
-fn energy_rejects_more_than_stereo() {
-    assert!(Stream::new(48000, 3).is_err());
-}
-
 fn samples(seconds: f64, frequency: f64, level: f32, channels: usize) -> Vec<f32> {
     (0..(seconds * 8000.0).round() as usize)
         .flat_map(|i| {
