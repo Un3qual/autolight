@@ -316,3 +316,12 @@ pub struct Layer {
     pub height: Option<f32>,
     pub color: u32,
 }
+
+impl Layer {
+    pub(crate) fn binding(&self) -> InputBinding {
+        InputBinding {
+            parent: self.parent,
+            revision: self.input_revision,
+        }
+    }
+}

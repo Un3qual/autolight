@@ -3,9 +3,10 @@ use crate::document::results::origin::Dependency;
 pub use crate::document::results::origin::{Origin, Recipe};
 use crate::{
     document::{
-        layers::{InputBinding, LayerId, LayerKind},
+        layers::{InputBinding, LayerId, LayerKind, Record},
         provenance::audio::{InputSnapshot, SourceKey},
         results::Computation,
+        settings::Settings,
     },
     processing::inputs::Queries,
 };
@@ -30,24 +31,26 @@ impl Computation {
 impl<'a> Queries<'a> {
     pub fn computation_recipe(&self, id: LayerId) -> Result<Recipe, String> {
         let record = self.layers.record(id).ok_or("Layer no longer exists")?;
-        let settings = record.settings.effective()?;
+        self.recipe_for(record)
+    }
+    pub(super) fn recipe_for(&self, record: &Record) -> Result<Recipe, String> {
         Ok(Recipe {
-            settings,
-            grid: self.grid_input(id),
-            regions: self.secondary_input(id),
+            settings: record.settings.effective()?,
+            grid: self.grid_input(record),
+            regions: record.secondary_input(),
         })
     }
-    pub(crate) fn grid_input(&self, id: LayerId) -> Option<BeatGrid> {
-        (id.kind() == LayerKind::BeatFilter
-            || self.layers.energy(id).is_some_and(|c| {
-                c.aggregation != autolight_analysis::energy_detection::methods::Aggregation::Time
-            }))
-        .then_some(self.grid)
+    fn grid_input(&self, record: &Record) -> Option<BeatGrid> {
+        use autolight_analysis::energy_detection::methods::Aggregation;
+        (record.id.kind() == LayerKind::BeatFilter
+            || matches!(&record.settings, Settings::Energy(c) if c.aggregation != Aggregation::Time))
+            .then_some(self.grid)
     }
     pub fn computation_origin(&self, id: LayerId) -> Result<Arc<Origin>, String> {
-        let (binding, audio) = self.analysis_source_ref(id)?;
-        self.computation_recipe(id)?;
-        self.capture_origin(id, binding, audio.key)
+        let record = self.layers.record(id).ok_or("Layer no longer exists")?;
+        let audio = self.analysis_source_for(record)?;
+        record.settings.effective()?;
+        self.capture_origin(record, record.binding(), audio.key)
     }
     /// Freeze dependencies from the input already resolved by request admission.
     pub fn origin_for_input(
@@ -55,22 +58,17 @@ impl<'a> Queries<'a> {
         id: LayerId,
         input: &InputSnapshot,
     ) -> Result<Arc<Origin>, String> {
-        self.capture_origin(id, input.binding, input.audio.key)
+        let record = self.layers.record(id).ok_or("Layer no longer exists")?;
+        self.capture_origin(record, input.binding, input.audio.key)
     }
     fn capture_origin(
         &self,
-        id: LayerId,
+        record: &Record,
         binding: InputBinding,
         audio: SourceKey,
     ) -> Result<Arc<Origin>, String> {
-        let dependencies: Vec<Dependency> = self
-            .layer_inputs(
-                &self
-                    .layers
-                    .record(id)
-                    .ok_or("Layer no longer exists")?
-                    .header,
-            )
+        let dependencies = record
+            .layer_inputs()
             .map(|layer| {
                 let record = self
                     .layers
@@ -78,10 +76,7 @@ impl<'a> Queries<'a> {
                     .ok_or("Input layer no longer exists")?;
                 Ok(Dependency {
                     layer,
-                    binding: InputBinding {
-                        parent: record.parent,
-                        revision: record.input_revision,
-                    },
+                    binding: record.binding(),
                     node: Arc::downgrade(&record.computation),
                 })
             })
@@ -89,8 +84,8 @@ impl<'a> Queries<'a> {
         Ok(Arc::new(Origin {
             binding,
             audio,
-            grid: self.grid_input(id),
-            regions: self.secondary_input(id),
+            grid: self.grid_input(record),
+            regions: record.secondary_input(),
             dependencies,
         }))
     }
@@ -152,28 +147,36 @@ impl<'a> Queries<'a> {
             }
     }
     pub fn computation_current(&self, id: LayerId) -> bool {
-        let Some(node) = self.layers.record(id).map(|r| r.computation.as_ref()) else {
-            return false;
-        };
-        self.applied_node_current(id, node)
+        self.layers
+            .record(id)
+            .is_some_and(|r| self.record_current(r))
+    }
+    pub(super) fn record_current(&self, record: &Record) -> bool {
+        let node = &record.computation;
+        self.applied_node_current(record.id, node)
             && node
                 .origin
                 .as_ref()
-                .is_none_or(|o| self.origin_inputs_current(id, o))
+                .is_none_or(|o| self.record_inputs_current(record, o))
     }
     pub fn origin_inputs_current(&self, id: LayerId, origin: &Origin) -> bool {
+        self.layers
+            .record(id)
+            .is_some_and(|r| self.record_inputs_current(r, origin))
+    }
+    fn record_inputs_current(&self, record: &Record, origin: &Origin) -> bool {
         // Bindings form a DAG. Primary paths need no allocations; forks share a visited set.
-        let mut current = Some((id, origin));
+        let mut current = Some((record, origin));
         let mut pending = Vec::new();
         let mut visited = HashSet::new();
         while let Some((layer, origin)) = current.take().or_else(|| pending.pop()) {
-            if !visited.is_empty() && !visited.insert(layer) {
+            if !visited.is_empty() && !visited.insert(layer.id) {
                 continue;
             }
-            if self.layers.binding(layer) != Some(origin.binding)
+            if layer.binding() != origin.binding
                 || origin.grid.is_some_and(|grid| grid != self.grid)
-                || (layer.kind() == LayerKind::RegionFilter
-                    && self.layers.detector(layer).and_then(|c| c.region_source) != origin.regions)
+                || (layer.id.kind() == LayerKind::RegionFilter
+                    && layer.secondary_input() != origin.regions)
                 || self
                     .stored_source(origin.audio.provider)
                     .is_none_or(|s| s.key != origin.audio)
@@ -184,16 +187,16 @@ impl<'a> Queries<'a> {
                 let Some(record) = self.layers.record(dependency.layer) else {
                     return false;
                 };
-                if self.layers.binding(dependency.layer) != Some(dependency.binding)
+                if record.binding() != dependency.binding
                     || !std::ptr::eq(Arc::as_ptr(&record.computation), dependency.node.as_ptr())
                     || !self.applied_node_current(dependency.layer, &record.computation)
                 {
                     return false;
                 }
                 if let Some(origin) = record.computation.origin.as_deref() {
-                    let next = (dependency.layer, origin);
+                    let next = (record, origin);
                     if current.is_some() {
-                        visited.insert(layer);
+                        visited.insert(layer.id);
                         pending.push(next);
                     } else {
                         current = Some(next);

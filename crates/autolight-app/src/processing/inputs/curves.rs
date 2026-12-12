@@ -33,13 +33,12 @@ impl<'a> Queries<'a> {
             return Err("Audio is importing".into());
         }
         let parent = binding.parent.ok_or("Choose a curve parent")?;
-        let parent_binding = self
+        let record = self
             .layers
-            .binding(parent)
+            .record(parent)
             .ok_or("Parent layer no longer exists")?;
-        let state = self
-            .layers
-            .curve_result(&parent)
+        let state = record
+            .curve_result()
             .ok_or("This layer does not supply a curve")?;
         let missing = match parent.kind() {
             crate::layers::LayerKind::OnsetStrength => {
@@ -49,7 +48,7 @@ impl<'a> Queries<'a> {
             _ => "Update the parent curve first",
         };
         let output = state.output.as_ref().ok_or(missing)?;
-        if !self.computation_current(parent) {
+        if !self.record_current(record) {
             return Err("Parent curve changed; update it first".into());
         }
         let applied = output
@@ -58,7 +57,7 @@ impl<'a> Queries<'a> {
             .ok_or("Parent curve input changed; reanalyze it")?;
         Ok(CurveRef {
             parent,
-            parent_binding,
+            parent_binding: record.binding(),
             run: state.run,
             curve: &output.curve,
             applied,

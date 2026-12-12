@@ -145,11 +145,11 @@ impl Layers {
             .map(|id| {
                 self.items
                     .iter()
-                    .find(|l| l.id == id)
+                    .position(|l| l.id == id)
                     .ok_or("Parent layer no longer exists")
             })
             .transpose()?;
-        if !kind.accepts_parent(parent.map(|l| l.id.kind())) {
+        if !kind.accepts_parent(at.parent.map(LayerId::kind)) {
             return Err(kind.parent_error());
         }
         if let Some(before) = at.before {
@@ -162,10 +162,8 @@ impl Layers {
                 return Err("The insertion target must be a sibling");
             }
             Ok(i)
-        } else if let Some(parent) = at.parent {
-            self.subtree_range(parent)
-                .map(|r| r.end)
-                .ok_or("Parent layer no longer exists")
+        } else if let Some(start) = parent {
+            Ok(self.subtree_end(start))
         } else {
             Ok(self.items.len())
         }
@@ -179,7 +177,10 @@ impl Layers {
     }
     fn subtree_range(&self, id: LayerId) -> Option<std::ops::Range<usize>> {
         let start = self.items.iter().position(|l| l.id == id)?;
-        let mut members = HashSet::from([id]);
+        Some(start..self.subtree_end(start))
+    }
+    fn subtree_end(&self, start: usize) -> usize {
+        let mut members = HashSet::from([self.items[start].id]);
         let mut end = start + 1;
         while let Some(layer) = self.items.get(end) {
             if !layer.parent.is_some_and(|p| members.contains(&p)) {
@@ -188,20 +189,14 @@ impl Layers {
             members.insert(layer.id);
             end += 1;
         }
-        Some(start..end)
+        end
     }
     pub fn subtree_ids(&self, id: LayerId) -> Vec<LayerId> {
         self.subtree_range(id)
             .map_or_else(Vec::new, |r| self.items[r].iter().map(|l| l.id).collect())
     }
     pub fn binding(&self, id: LayerId) -> Option<InputBinding> {
-        self.items
-            .iter()
-            .find(|l| l.id == id)
-            .map(|l| InputBinding {
-                parent: l.parent,
-                revision: l.input_revision,
-            })
+        Some(self.record(id)?.binding())
     }
     pub fn validate_move(&self, id: LayerId, at: Placement) -> Result<(), &'static str> {
         self.move_indices(id, at).map(|_| ())
@@ -219,13 +214,6 @@ impl Layers {
             return Err("A layer cannot be placed inside itself or its descendants");
         }
         let target = self.placement_index(id.kind(), at)?;
-        if at.before != Some(id)
-            && at
-                .before
-                .is_some_and(|p| self.items[range.clone()].iter().any(|l| l.id == p))
-        {
-            return Err("The insertion target is inside the moved branch");
-        }
         if self.items[range.start].parent != at.parent
             && self.items[range.start].input_revision == u64::MAX
         {

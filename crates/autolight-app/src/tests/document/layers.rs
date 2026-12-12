@@ -53,3 +53,39 @@ fn move_preview_matches_commit_and_reveal_without_changing_the_document() {
         assert_eq!(layers.visible_layers(), before);
     }
 }
+
+#[test]
+fn move_target_must_be_a_sibling_and_cannot_reparent_into_the_branch() {
+    let layers = Layers::default();
+    let id = LayerId::OnsetStrength;
+    let at = Placement {
+        parent: Some(LayerId::Audio),
+        before: Some(LayerId::Events),
+    };
+    assert_eq!(
+        layers.validate_move(id, at),
+        Err("The insertion target must be a sibling")
+    );
+    assert!(
+        layers
+            .validate_move(
+                id,
+                Placement {
+                    parent: Some(LayerId::Events),
+                    before: None
+                }
+            )
+            .is_err()
+    );
+    assert!(
+        layers
+            .validate_move(
+                id,
+                Placement {
+                    before: Some(id),
+                    ..at
+                }
+            )
+            .is_ok()
+    );
+}

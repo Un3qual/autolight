@@ -35,39 +35,38 @@ impl<'a> Queries<'a> {
         if layer.kind() != LayerKind::Regions {
             return Err("Choose a Regions layer".into());
         }
-        let binding = self
+        let record = self
             .layers
-            .binding(layer)
+            .record(layer)
             .ok_or("Selected Regions layer was removed")?;
         if self.layer_depends_on(layer, filter) {
             return Err("Regions input would create a dependency cycle".into());
         }
-        let state = self
-            .layers
-            .events_result(&layer)
-            .ok_or("Selected Regions layer was removed")?;
+        let state = record
+            .events_result()
+            .ok_or("Selected layer has no region analysis")?;
         let output = state
             .output
             .as_ref()
-            .filter(|_| self.computation_current(layer))
+            .filter(|_| self.record_current(record))
             .ok_or("Update the selected Regions layer first")?;
         let (DetectorSettings::Regions(settings), EventSource::Curve { input, .. }) =
             (output.settings, &output.source)
         else {
             return Err("Selected layer has no region analysis".into());
         };
-        let events_audio = self.analysis_source_ref(filter)?;
-        let regions_audio = self.analysis_source_ref(layer)?;
-        if events_audio.1.key.track != regions_audio.1.key.track
-            || events_audio.1.source.sample_rate != regions_audio.1.source.sample_rate
-            || events_audio.1.source.frames != regions_audio.1.source.frames
+        let (_, events_audio) = self.analysis_source_ref(filter)?;
+        let regions_audio = self.analysis_source_for(record)?;
+        if events_audio.key.track != regions_audio.key.track
+            || events_audio.source.sample_rate != regions_audio.source.sample_rate
+            || events_audio.source.frames != regions_audio.source.frames
         {
             return Err("Events and Regions must share the same song and time base".into());
         }
         Ok((
             RegionInput {
                 layer,
-                binding,
+                binding: record.binding(),
                 run: state.run,
                 settings,
                 curve: input.clone(),

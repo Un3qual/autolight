@@ -1,6 +1,6 @@
 use crate::processing::inputs::Queries;
 use crate::{
-    layers::{InputBinding, LayerId, LayerKind},
+    layers::{InputBinding, LayerId, LayerKind, Record},
     processing::inputs::audio::{AudioInput, InputSnapshot, SourceSnapshot},
 };
 
@@ -65,21 +65,25 @@ impl<'a> Queries<'a> {
         &self,
         id: LayerId,
     ) -> Result<(InputBinding, &'a Arc<SourceSnapshot>), String> {
-        let binding = self.layers.binding(id).ok_or("Layer no longer exists")?;
-        Ok((
-            binding,
-            if id.kind() == LayerKind::Audio {
-                self.resolve_source_ref(AudioInput::Original)?
-            } else if id.is_event_processor() || id.kind() == LayerKind::Density {
-                let parent = binding
-                    .parent
-                    .filter(|p| id.kind().accepts_parent(Some(p.kind())))
-                    .ok_or("Choose a compatible signal parent")?;
-                self.analysis_source_ref(parent)?.1
-            } else {
-                self.audio_from_parent_ref(binding.parent)?
-            },
-        ))
+        let record = self.layers.record(id).ok_or("Layer no longer exists")?;
+        Ok((record.binding(), self.analysis_source_for(record)?))
+    }
+    pub(in crate::processing) fn analysis_source_for(
+        &self,
+        record: &Record,
+    ) -> Result<&'a Arc<SourceSnapshot>, String> {
+        let kind = record.id.kind();
+        if kind == LayerKind::Audio {
+            self.resolve_source_ref(AudioInput::Original)
+        } else if kind.is_event_processor() || kind == LayerKind::Density {
+            let parent = record
+                .parent
+                .filter(|p| kind.accepts_parent(Some(p.kind())))
+                .ok_or("Choose a compatible signal parent")?;
+            Ok(self.analysis_source_ref(parent)?.1)
+        } else {
+            self.audio_from_parent_ref(record.parent)
+        }
     }
     pub fn audio_from_parent_ref(
         &self,

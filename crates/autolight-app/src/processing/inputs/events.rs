@@ -33,13 +33,6 @@ impl<'a> Queries<'a> {
         Ok(self.event_parent(binding)?.capture(binding))
     }
     pub fn event_parent(&self, binding: InputBinding) -> Result<EventParent<'a>, String> {
-        let parent = self.event_parent_ref(binding)?;
-        if !self.computation_current(parent.layer) {
-            return Err("Update the parent events first".into());
-        }
-        Ok(parent)
-    }
-    fn event_parent_ref(&self, binding: InputBinding) -> Result<EventParent<'a>, String> {
         if self.importing {
             return Err("Audio is importing".into());
         }
@@ -47,10 +40,13 @@ impl<'a> Queries<'a> {
             .parent
             .filter(|p| self.event_parent_supported(*p))
             .ok_or("Choose an Events or event filter parent")?;
-        let state = self
+        let record = self
             .layers
-            .events_result(&parent)
+            .record(parent)
             .ok_or("Parent no longer exists")?;
+        let state = record
+            .events_result()
+            .ok_or("This layer does not supply events")?;
         let output = state
             .output
             .as_ref()
@@ -58,12 +54,12 @@ impl<'a> Queries<'a> {
         if output.events.strengths().is_none() {
             return Err("Parent events have no candidate strengths".into());
         }
+        if !self.record_current(record) {
+            return Err("Update the parent events first".into());
+        }
         Ok(EventParent {
             layer: parent,
-            binding: self
-                .layers
-                .binding(parent)
-                .ok_or("Parent no longer exists")?,
+            binding: record.binding(),
             run: state.run,
             output,
         })

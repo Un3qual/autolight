@@ -181,15 +181,21 @@ impl ResultData {
 
 macro_rules! result_accessors {
     ($read:ident $(=> $(#[$write_attr:meta])* $vis:vis $write:ident )?, $variant:ident, $ty:ty, $id:ident, $matches:expr $(; $(#[$attr:meta])* $iter:ident)?) => {
-        impl crate::document::layers::Layers {
-            pub fn $read(&self, $id: &LayerId) -> Option<&$ty> {
+        impl crate::document::layers::Record {
+            pub(crate) fn $read(&self) -> Option<&$ty> {
+                let $id = &self.id;
                 if !$matches {
                     return None;
                 }
-                match &self.record(*$id)?.computation.data {
+                match &self.computation.data {
                     ResultData::$variant(result) => Some(result),
                     _ => None,
                 }
+            }
+        }
+        impl crate::document::layers::Layers {
+            pub fn $read(&self, $id: &LayerId) -> Option<&$ty> {
+                self.record(*$id)?.$read()
             }
             $(
             $(#[$write_attr])*
@@ -206,16 +212,7 @@ macro_rules! result_accessors {
             $(
             $(#[$attr])*
             pub fn $iter(&self) -> impl Iterator<Item = (&LayerId, &$ty)> {
-                self.records().iter().filter_map(|r| {
-                    let $id = &r.header.id;
-                    if !$matches {
-                        return None;
-                    }
-                    match &r.computation.data {
-                        ResultData::$variant(result) => Some(($id, result)),
-                        _ => None,
-                    }
-                })
+                self.records().iter().filter_map(|r| Some((&r.id, r.$read()?)))
             }
             )?
         }
