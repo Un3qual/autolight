@@ -132,7 +132,7 @@ pub(super) fn collect(v: &Workspace, process: process::Reading, _cx: &gpui_kit::
                 Ok(Settings::Eq(s)) => serde_json::to_string(&s).unwrap_or_default(),
                 Ok(Settings::Separation(s)) => format!("{s:?}"),
                 Ok(Settings::Stem(s)) => format!("{s:?}"),
-                Ok(Settings::Beat { .. } | Settings::None) | Err(_) => String::new(),
+                Ok(Settings::Beat { .. } | Settings::None) | Err(_) => String::default(),
             };
             let input = if id.kind() == crate::layers::LayerKind::RegionFilter {
                 format!(
