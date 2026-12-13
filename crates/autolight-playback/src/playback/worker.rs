@@ -370,7 +370,8 @@ pub(super) fn run_with_output(
         };
         shared.state.lock().unwrap().publish(snapshot);
     }
-    drop(output);
+    // Stop the device callback before releasing the session's PCM and EQ owners.
+    drop(output.take());
     if let Some(previous) = session {
         previous.retire(&mut retired_audio);
     }
