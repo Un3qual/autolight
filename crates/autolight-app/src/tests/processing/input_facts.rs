@@ -5,13 +5,14 @@ use crate::{
         jobs::Jobs,
     },
 };
+use autolight_analysis::beat_grid::BeatGrid;
 
 #[test]
 fn readiness_distinguishes_displayed_output_from_processing_input() {
     let layers = Layers::with_analysis();
     let jobs = Jobs::default();
     let mut sources = AudioSources::default();
-    let queries = Queries::new(&layers, &sources, &jobs, Default::default(), false);
+    let queries = Queries::new(&layers, &sources, &jobs, BeatGrid::default(), false);
     assert!(queries.display_ready(LayerId::Annotations));
     assert!(!queries.display_ready(LayerId::Audio));
     assert!(!queries.display_ready(LayerId::Energy));
@@ -22,7 +23,7 @@ fn readiness_distinguishes_displayed_output_from_processing_input() {
     assert!(queries.input_ready(LayerId::Energy).is_err());
     let (_dir, source) = autolight_audio::test_support::pcm_fixture(2, 17);
     sources.set_original(1, std::sync::Arc::new(source));
-    let queries = Queries::new(&layers, &sources, &jobs, Default::default(), false);
+    let queries = Queries::new(&layers, &sources, &jobs, BeatGrid::default(), false);
     assert!(queries.display_ready(LayerId::Audio));
     assert!(queries.input_ready(LayerId::Energy).is_ok());
     assert!(!queries.display_ready(LayerId::Energy));
@@ -50,7 +51,7 @@ fn density_missing_events_matches_live_demand_even_when_audio_is_ready() {
         .insert(LayerKind::Density, under(LayerId::Events))
         .unwrap();
     jobs.install(id, None);
-    let q = Queries::new(&layers, &sources, &jobs, Default::default(), false);
+    let q = Queries::new(&layers, &sources, &jobs, BeatGrid::default(), false);
     assert!(!q.input_stale(id));
     assert!(q.input_stale(LayerId::Events));
     assert_eq!(q.input_ready(id).err(), q.live_demand(id).err());

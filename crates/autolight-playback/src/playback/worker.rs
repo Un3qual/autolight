@@ -138,6 +138,29 @@ impl Session {
         let (writer, wav) = &mut self.decode;
         writer.fill(wav);
     }
+    fn drive(&mut self, playing: bool, metrics_seen: &mut u64) -> Result<(), String> {
+        self.refill();
+        if let Some((count, last, max)) = live::metrics_since(metrics_seen) {
+            eprintln!(
+                "EQ_CONTROL_LATENCY count={count} first_sample_ms={:.3} max_first_sample_ms={:.3} transition_ms=20",
+                last as f64 / 1000.0,
+                max as f64 / 1000.0
+            );
+        }
+        if self.eq.as_ref().is_some_and(|sender| sender.failed()) {
+            return Err("Live EQ encountered invalid audio".into());
+        }
+        if let Some(error) = self.decode.1.error.take() {
+            return Err(error);
+        }
+        if playing {
+            self.player.play();
+        } else {
+            self.player.pause();
+        }
+        Ok(())
+    }
+
     pub(super) fn position(&self) -> (f64, bool) {
         let wav = &self.decode.1;
         let channels = u64::from(self.clock.channels);
@@ -163,6 +186,32 @@ pub(super) fn prepare_latest<T>(
         return Ok(None);
     }
     result.map(|prepared| Some((state.desired.clone(), prepared)))
+}
+
+fn prepare_replacement(
+    shared: &Shared,
+    desired: &Desired,
+    source: &super::WaveformSource,
+    session: Option<&Session>,
+    last_installed_source: u64,
+) -> Result<Option<(Desired, PreparedAudio)>, String> {
+    let Some((latest, mut prepared)) = prepare_latest(shared, desired, || {
+        WavStream::open(source, desired.seconds).map(PreparedAudio::new)
+    })?
+    else {
+        return Ok(None);
+    };
+    if last_installed_source != 0 && last_installed_source != latest.source_revision {
+        if let Some(active) = session {
+            active.gain_target.store(false, Ordering::Relaxed);
+        }
+        if latest.playing {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        prepared.stream.gain = 0.0;
+    }
+    // A new seek or source may have arrived during the fade.
+    prepare_latest(shared, &latest, || Ok(prepared))
 }
 
 pub(super) struct Output {
@@ -303,25 +352,13 @@ pub(super) fn run_with_output(
                 .as_ref()
                 .is_none_or(|active| active.target != desired.target())
             {
-                let Some((latest, mut prepared)) = prepare_latest(&shared, &desired, || {
-                    WavStream::open(&source, desired.seconds).map(PreparedAudio::new)
-                })?
-                else {
-                    return Ok(None);
-                };
-                if last_installed_source != 0 && last_installed_source != latest.source_revision {
-                    if let Some(active) = &session {
-                        active
-                            .gain_target
-                            .store(false, std::sync::atomic::Ordering::Relaxed);
-                    }
-                    if latest.playing {
-                        std::thread::sleep(Duration::from_millis(5));
-                    }
-                    prepared.stream.gain = 0.0;
-                }
-                let Some((latest, mut prepared)) =
-                    prepare_latest(&shared, &latest, || Ok(prepared))?
+                let Some((latest, mut prepared)) = prepare_replacement(
+                    &shared,
+                    &desired,
+                    &source,
+                    session.as_ref(),
+                    last_installed_source,
+                )?
                 else {
                     return Ok(None);
                 };
@@ -347,25 +384,7 @@ pub(super) fn run_with_output(
                 active.update_eq(desired.eq.clone());
                 eq_revision = desired.eq_revision;
             }
-            active.refill();
-            if let Some((count, last, max)) = live::metrics_since(&mut metrics_seen) {
-                eprintln!(
-                    "EQ_CONTROL_LATENCY count={count} first_sample_ms={:.3} max_first_sample_ms={:.3} transition_ms=20",
-                    last as f64 / 1000.0,
-                    max as f64 / 1000.0
-                );
-            }
-            if active.eq.as_ref().is_some_and(|sender| sender.failed()) {
-                return Err("Live EQ encountered invalid audio".into());
-            }
-            if let Some(error) = active.decode.1.error.take() {
-                return Err(error);
-            }
-            if desired.playing {
-                active.player.play();
-            } else {
-                active.player.pause();
-            }
+            active.drive(desired.playing, &mut metrics_seen)?;
             Ok(Some(active.position()))
         })();
         let (seconds, at_end, error) = match result {

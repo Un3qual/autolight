@@ -4,8 +4,8 @@
 
 **Status** — Compact macOS workspace complete. PR #18 review follow-up in progress.
 
-**Changed** — Annotation metadata, descriptor scales and EQ axes use shared secondary text. The existing 11 and 12 px sizes and gray palette are unchanged.
+**Changed** — Shared secondary text preserves the gray palette. Layer creation shares one record initializer. Spectral embedding, detector inputs and playback replacement now have dedicated functions. Tests name their grid and detector defaults.
 
-**Verification** — Focused release tests for the browser, descriptors and EQ passed (118 passed, 1 ignored). Both CodeQL paths originate in opt-in model tests that read operator-specified fixtures.
+**Verification** — Release tests passed for analysis, app, audio and playback (477 passed, 8 ignored) and the affected UI (118 passed, 1 ignored). Both CodeQL paths originate in opt-in model tests that read operator-specified fixtures.
 
-**Next batch** — Review the linked Rust analyzer findings, preserve behavior and run the PROCESS gates before pushing.
+**Next batch** — Finish GPUI review cleanup and run the PROCESS gates before pushing.

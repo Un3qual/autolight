@@ -12,7 +12,7 @@ use crate::document::{
     selection::EventSelection,
 };
 use autolight_analysis::{
-    event_detection::{DetectedEvents, DetectorSettings, EventKind},
+    event_detection::{DetectedEvents, DetectorSettings, EventKind, PeakSettings, RegionSettings},
     signal_curve::SignalCurve,
 };
 use std::{path::Path, sync::Arc};
@@ -143,7 +143,7 @@ fn completed_regions_preserve_ranges_kinds_lineage_and_invalid_label_atomicity()
                 input: input.clone(),
                 curve,
             },
-            settings: DetectorSettings::Regions(Default::default()),
+            settings: DetectorSettings::Regions(RegionSettings::default()),
             events: DetectedEvents::from_columns(
                 vec![0.25, 1.25],
                 vec![
@@ -229,7 +229,7 @@ fn review_matches_acceptance_for_subsets_of_equal_time_events() {
         .unwrap()
         .publish(EventAnalysis {
             source: EventSource::Curve { input, curve },
-            settings: DetectorSettings::Peaks(Default::default()),
+            settings: DetectorSettings::Peaks(PeakSettings::default()),
             events: DetectedEvents::from_columns(
                 vec![0.5, 0.5, 0.5, 1.0],
                 vec![

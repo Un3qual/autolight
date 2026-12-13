@@ -1,5 +1,5 @@
 //! Exercise production application operations as an external library consumer.
-use autolight_analysis::signal_curve::SignalCurve;
+use autolight_analysis::{beat_grid::BeatGrid, signal_curve::SignalCurve};
 use autolight_app::{
     document::{
         history::{History, Options},
@@ -35,7 +35,7 @@ fn public_application_operations_preserve_completed_handles_through_invalidation
     let mut sources = AudioSources::default();
     sources.set_original(1, AudioFixture::new(8000, 1, 8000, |_, _| 0.0).source);
     let options = Options {
-        grid: Default::default(),
+        grid: BeatGrid::default(),
         snap_enabled: true,
         default_theme: "blue",
     };
@@ -121,7 +121,7 @@ fn incompatible_and_stale_publications_release_only_the_owned_lease() {
     let mut jobs = Jobs::default();
     let mut sources = AudioSources::default();
     sources.set_original(1, AudioFixture::new(8000, 1, 8000, |_, _| 0.0).source);
-    let grid = Default::default();
+    let grid = BeatGrid::default();
     let curve = Arc::new(SignalCurve::new(vec![0.0, 1.0, 0.0], 0.25, 1.0).unwrap());
     for (id, revision, expected) in [
         (layers.add(LayerKind::Energy).unwrap(), 42, Outcome::Failed),

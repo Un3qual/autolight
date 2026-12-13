@@ -226,12 +226,10 @@ fn typed_publication_installs_origin_and_payload_together_and_keeps_retained_res
     jobs.install(id, None);
     let mut sources = AudioSources::default();
     sources.set_original(1, request().input.audio.source.clone());
-    let input = Queries::new(&layers, &sources, &jobs, Default::default(), false)
-        .analysis_source(id)
-        .unwrap();
-    let captured = Queries::new(&layers, &sources, &jobs, Default::default(), false)
-        .computation_origin(id)
-        .unwrap();
+    let grid = autolight_analysis::beat_grid::BeatGrid::default();
+    let queries = Queries::new(&layers, &sources, &jobs, grid, false);
+    let input = queries.analysis_source(id).unwrap();
+    let captured = queries.computation_origin(id).unwrap();
     let output = || {
         Output::Curve(CurveAnalysis::strength(
             Some(input.provenance()),
@@ -242,7 +240,7 @@ fn typed_publication_installs_origin_and_payload_together_and_keeps_retained_res
         ))
     };
     let token = jobs.begin(id, captured.clone(), 1).unwrap();
-    let completion = Queries::new(&layers, &sources, &jobs, Default::default(), false)
+    let completion = Queries::new(&layers, &sources, &jobs, grid, false)
         .check_completion(id, &input, &token, 1)
         .unwrap();
     assert_eq!(
@@ -256,7 +254,7 @@ fn typed_publication_installs_origin_and_payload_together_and_keeps_retained_res
         let next = jobs.begin(id, captured.clone(), 1).unwrap();
         assert!(jobs.begin(id, captured.clone(), 1).is_none());
         assert!(
-            Queries::new(&layers, &sources, &jobs, Default::default(), false)
+            Queries::new(&layers, &sources, &jobs, grid, false)
                 .check_completion(id, &input, &token, 1)
                 .is_none()
         );
@@ -266,7 +264,7 @@ fn typed_publication_installs_origin_and_payload_together_and_keeps_retained_res
         } else {
             Err("invalid audio".into())
         };
-        let completion = Queries::new(&layers, &sources, &jobs, Default::default(), false)
+        let completion = Queries::new(&layers, &sources, &jobs, grid, false)
             .check_completion(id, &input, &next, 1)
             .unwrap();
         assert_eq!(jobs.publish(&mut layers, completion, result), expected);

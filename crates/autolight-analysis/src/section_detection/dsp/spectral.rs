@@ -45,7 +45,27 @@ pub(super) fn novelty(
         return Ok(values);
     }
     let node_count = nodes.len();
-    let laplacian = normalized_laplacian(&nodes, cancel)?;
+    let groups = groups.min(node_count);
+    let embedding = spectral_embedding(&nodes, groups, cancel)?;
+    let labels = median_labels(&cluster(&embedding, groups, cancel)?, cancel)?;
+    for index in 1..node_count {
+        check_cancel(cancel)?;
+        if labels[index] != labels[index - 1] {
+            let original = index * features.len() / node_count;
+            values[original] = 1.0 - similarity(&nodes[index - 1], &nodes[index]) + 0.1;
+        }
+    }
+    check_cancel(cancel)?;
+    Ok(values)
+}
+
+fn spectral_embedding(
+    nodes: &[[f64; FEATURE_COUNT]],
+    groups: usize,
+    cancel: &AtomicBool,
+) -> Result<DMatrix<f64>, String> {
+    let node_count = nodes.len();
+    let laplacian = normalized_laplacian(nodes, cancel)?;
     check_cancel(cancel)?;
     let decomposition = SymmetricEigen::try_new(laplacian, 1e-12, node_count * 100);
     check_cancel(cancel)?;
@@ -62,7 +82,6 @@ pub(super) fn novelty(
     {
         return Err("Spectral section clustering produced invalid values.".into());
     }
-    let groups = groups.min(node_count);
     let mut eigen_order: Vec<_> = (0..node_count).collect();
     eigen_order.sort_unstable_by(|a, b| {
         decomposition.eigenvalues[*a]
@@ -82,16 +101,7 @@ pub(super) fn novelty(
             embedding[(row, column)] = decomposition.eigenvectors[(row, *source)] / norm;
         }
     }
-    let labels = median_labels(&cluster(&embedding, groups, cancel)?, cancel)?;
-    for index in 1..node_count {
-        check_cancel(cancel)?;
-        if labels[index] != labels[index - 1] {
-            let original = index * features.len() / node_count;
-            values[original] = 1.0 - similarity(&nodes[index - 1], &nodes[index]) + 0.1;
-        }
-    }
-    check_cancel(cancel)?;
-    Ok(values)
+    Ok(embedding)
 }
 
 fn coarsen(

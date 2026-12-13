@@ -166,52 +166,53 @@ impl Demand<'_> {
     }
 }
 impl<'a> Queries<'a> {
-    pub fn live_demand(&self, id: LayerId) -> Result<Option<Demand<'a>>, String> {
-        let queries = *self;
-        let basis = match id.kind() {
-            kind if kind.is_event_processor() => {
-                let settings = self.layers.detector_settings(id)?;
-                let source = match (id.kind(), settings) {
-                    (LayerKind::RegionFilter, DetectorSettings::RegionFilter(_)) => {
-                        let binding = self.layers.binding(id).ok_or("Layer no longer exists")?;
-                        let events = queries.event_parent(binding)?;
-                        let (input, output) = queries.region_input(id)?;
-                        EventInput::Regions {
-                            binding,
-                            events,
-                            input,
-                            output,
-                        }
-                    }
-                    (LayerKind::BeatFilter, DetectorSettings::BeatFilter(_)) => {
-                        let binding = self.layers.binding(id).ok_or("Layer no longer exists")?;
-                        EventInput::Events {
-                            binding,
-                            events: queries.event_parent(binding)?,
-                            grid: self.grid,
-                        }
-                    }
-                    (LayerKind::Events | LayerKind::Changes | LayerKind::Regions, settings) => {
-                        if !self.detector_supported(id, settings.kind()) {
-                            return Err("Detector is incompatible with this layer's parent".into());
-                        }
-                        let binding = queries.curve_binding(id)?;
-                        EventInput::Curve {
-                            binding,
-                            curve: queries.curve_ref(binding)?,
-                        }
-                    }
-                    _ => return Err("Wrong detector settings".into()),
-                };
-                PendingBasis::Events { source, settings }
+    fn event_basis(&self, id: LayerId) -> Result<PendingBasis<'a>, String> {
+        let settings = self.layers.detector_settings(id)?;
+        let source = match (id.kind(), settings) {
+            (LayerKind::RegionFilter, DetectorSettings::RegionFilter(_)) => {
+                let binding = self.layers.binding(id).ok_or("Layer no longer exists")?;
+                let events = self.event_parent(binding)?;
+                let (input, output) = self.region_input(id)?;
+                EventInput::Regions {
+                    binding,
+                    events,
+                    input,
+                    output,
+                }
             }
+            (LayerKind::BeatFilter, DetectorSettings::BeatFilter(_)) => {
+                let binding = self.layers.binding(id).ok_or("Layer no longer exists")?;
+                EventInput::Events {
+                    binding,
+                    events: self.event_parent(binding)?,
+                    grid: self.grid,
+                }
+            }
+            (LayerKind::Events | LayerKind::Changes | LayerKind::Regions, settings) => {
+                if !self.detector_supported(id, settings.kind()) {
+                    return Err("Detector is incompatible with this layer's parent".into());
+                }
+                let binding = self.curve_binding(id)?;
+                EventInput::Curve {
+                    binding,
+                    curve: self.curve_ref(binding)?,
+                }
+            }
+            _ => return Err("Wrong detector settings".into()),
+        };
+        Ok(PendingBasis::Events { source, settings })
+    }
+
+    pub fn live_demand(&self, id: LayerId) -> Result<Option<Demand<'a>>, String> {
+        let basis = match id.kind() {
+            kind if kind.is_event_processor() => self.event_basis(id)?,
             LayerKind::Density => {
                 let Settings::Density(config) = self.layers.descriptor_settings(id)? else {
                     return Err("Incompatible signal settings".into());
                 };
                 let binding = self.layers.binding(id).ok_or("Layer no longer exists")?;
                 PendingBasis::Density {
-                    events: queries.event_parent(binding)?,
+                    events: self.event_parent(binding)?,
                     config,
                 }
             }
@@ -266,7 +267,7 @@ impl<'a> Queries<'a> {
             }
             _ => return Ok(None),
         };
-        let (binding, audio) = queries.analysis_source_ref(id)?;
+        let (binding, audio) = self.analysis_source_ref(id)?;
         // This borrowed lookup already establishes current input identity. Comparing the
         // applied stamp here avoids recapturing a snapshot merely to repeat that lookup.
         if !id.is_event_processor()

@@ -19,51 +19,54 @@ pub struct Layers {
     next_instance: u64,
     pub(super) annotation_layer: Option<LayerId>,
 }
+fn new_record(id: LayerId, parent: Option<LayerId>) -> super::Record {
+    super::Record::new(Layer {
+        id,
+        parent,
+        input_revision: 0,
+        color: id.color(),
+        visible: true,
+        collapsed: false,
+        height: None,
+    })
+}
+
 impl Default for Layers {
     fn default() -> Self {
-        Self::from_initial([(LayerId::Audio, None), (LayerId::Annotations, None)])
-    }
-}
-impl Layers {
-    fn from_initial(headers: impl IntoIterator<Item = (LayerId, Option<LayerId>)>) -> Self {
         Self {
             #[cfg(any(test, feature = "test-support"))]
             row_builds: Default::default(),
-            items: headers
-                .into_iter()
-                .map(|(id, parent)| {
-                    super::Record::new(Layer {
-                        id,
-                        parent,
-                        input_revision: 0,
-                        color: id.color(),
-                        visible: true,
-                        collapsed: false,
-                        height: None,
-                    })
-                })
-                .collect(),
+            items: vec![
+                new_record(LayerId::Audio, None),
+                new_record(LayerId::Annotations, None),
+            ],
             selected: LayerId::Annotations,
             event: None,
             next_instance: 1,
             annotation_layer: Some(LayerId::Annotations),
         }
     }
-
+}
+impl Layers {
     /// Populated project for processing and layout tests.
     #[cfg(any(test, feature = "test-support"))]
     pub fn with_analysis() -> Self {
-        Self::from_initial([
-            (LayerId::Audio, None),
-            (LayerId::Beats, Some(LayerId::Audio)),
-            (LayerId::Downbeats, Some(LayerId::Audio)),
-            (LayerId::OnsetStrength, Some(LayerId::Audio)),
-            (LayerId::Events, Some(LayerId::OnsetStrength)),
-            (LayerId::Energy, Some(LayerId::Audio)),
-            (LayerId::Changes, Some(LayerId::Energy)),
-            (LayerId::Sections, Some(LayerId::Audio)),
-            (LayerId::Annotations, None),
-        ])
+        let mut layers = Self::default();
+        let audio = Some(LayerId::Audio);
+        // Place the analysis subtree between the audio and annotation rows.
+        layers.items.splice(
+            1..1,
+            [
+                new_record(LayerId::Beats, audio),
+                new_record(LayerId::Downbeats, audio),
+                new_record(LayerId::OnsetStrength, audio),
+                new_record(LayerId::Events, Some(LayerId::OnsetStrength)),
+                new_record(LayerId::Energy, audio),
+                new_record(LayerId::Changes, Some(LayerId::Energy)),
+                new_record(LayerId::Sections, audio),
+            ],
+        );
+        layers
     }
 
     pub fn same_document(&self, other: &Self) -> bool {
@@ -111,18 +114,6 @@ impl Layers {
         let id = LayerId::new(kind, self.next_instance);
         self.next_instance += 1;
         id
-    }
-    fn new_layer(&mut self, kind: LayerKind, parent: Option<LayerId>) -> super::Record {
-        let id = self.allocate_id(kind);
-        super::Record::new(Layer {
-            id,
-            parent,
-            input_revision: 0,
-            color: id.color(),
-            visible: true,
-            collapsed: false,
-            height: None,
-        })
     }
     pub fn add(&mut self, kind: LayerKind) -> Result<LayerId, String> {
         let parent = if kind.input_type() == Some(SignalType::Audio) {
@@ -176,12 +167,12 @@ impl Layers {
     }
     pub fn insert(&mut self, kind: LayerKind, at: Placement) -> Result<LayerId, &'static str> {
         let index = self.placement_index(kind, at)?;
-        let mut layer = self.new_layer(kind, at.parent);
+        let id = self.allocate_id(kind);
+        let mut layer = new_record(id, at.parent);
         // Keep stable job identities independent of the visible name.
         if !self.items.iter().any(|r| r.id.kind() == kind) {
             layer.name = Some(kind.title().into());
         }
-        let id = layer.id;
         self.items.insert(index, layer);
         Ok(id)
     }
