@@ -3,7 +3,7 @@ use crate::{
     layers::{LayerId, LayerKind},
 };
 use gpui_kit::{
-    Context, IntoElement, TestSupportExt, Window,
+    AnyElement, Context, IntoElement, TestSupportExt, Window,
     assets::IconName,
     component::{
         Disableable, Sizable,
@@ -135,20 +135,19 @@ pub fn inspector(
     let editor = view.numeric_controls_for(id);
     let label_editor = view.label_editor(id);
     let source = view.sources.original_source();
-    let (count, selected_count, pending) = if selectable {
+    if ((energy || sections) && (editor.is_none() || label_editor.is_none()))
+        || (descriptor && editor.is_none())
+    {
+        return div().into_any_element();
+    }
+    let (count, selected_count) = if selectable {
         let count = view
             .layers
             .event_data(id)
             .map_or(0, |(events, _)| events.len());
-        let selected = view.event_selection().map_or(0, |s| s.count());
-        let pending = if selected == 0 {
-            0
-        } else {
-            view.pending_selected_count()
-        };
-        (count, selected, pending)
+        (count, view.event_selection().map_or(0, |s| s.count()))
     } else {
-        (0, 0, 0)
+        (0, 0)
     };
     let processing = !separation && !stem && view.layer_processing(id);
     let running = if original {
@@ -166,31 +165,12 @@ pub fn inspector(
         id
     };
     let visible = running && view.processing_visible(progress_id);
-    let disabled = source.is_none()
-        || view.import.loading
-        || running
-        || (sections && view.event_drag.is_some());
-    let controls_disabled = source.is_none()
-        || view.import.loading
-        || view.full_scan_running(id)
-        || (sections && view.event_drag.is_some());
-    let eligibility = view.input_queries().input_ready(id);
-    let input_ready = eligibility.is_ok();
-    let input_error = eligibility.err();
-    let error = if energy || sections {
-        editor
-            .and_then(|e| e.error.clone())
-            .or_else(|| label_editor.and_then(|e| e.error.clone()))
-    } else if descriptor || event_processor {
-        editor.and_then(|e| e.error.clone())
-    } else {
-        None
-    };
-    if ((energy || sections) && (editor.is_none() || label_editor.is_none()))
-        || (descriptor && editor.is_none())
-    {
-        return div().into_any_element();
-    }
+    let blocked =
+        source.is_none() || view.import.loading || (sections && view.event_drag.is_some());
+    let disabled = blocked || running;
+    let controls_disabled = blocked || view.full_scan_running(id);
+    let input_error = view.input_queries().input_ready(id).err();
+    let input_ready = input_error.is_none();
     let ready = if sections {
         count > 0
     } else if original {
@@ -200,103 +180,11 @@ pub fn inspector(
             .record(id)
             .is_some_and(|r| r.computation.data.has_output())
     };
-    let title = match kind {
-        LayerKind::Energy => {
-            let applied = view
-                .layers
-                .curve_result(&id)
-                .and_then(|s| s.output.as_ref())
-                .and_then(|o| o.energy())
-                .map_or_else(|| *view.layers.energy(id).unwrap(), |e| e.config);
-            format!(
-                "{} · {} · {}",
-                view.layers.name(id),
-                applied.method.name(),
-                applied.method.scale()
-            )
-        }
-        LayerKind::OnsetStrength => "Onset strength · Relative attack energy".into(),
-        LayerKind::Audio
-        | LayerKind::Harmonic
-        | LayerKind::Percussive
-        | LayerKind::Stem
-        | LayerKind::Density
-        | LayerKind::FrequencyBalance => view.layers.name(id),
-        _ => format!(
-            "{} · {count} {}{}",
-            view.layers.name(id),
-            if count == 1 {
-                "suggestion"
-            } else {
-                "suggestions"
-            },
-            if selected_count > usize::from(!sections) {
-                format!(" · {selected_count} selected")
-            } else if sections {
-                String::new()
-            } else {
-                view.selected_event().map_or(String::new(), |(_, t)| {
-                    format!(" · {}", crate::timeline::time_label(t, true))
-                })
-            }
-        ),
-    };
     let job_message = view.job(progress_id).and_then(|job| job.message.as_deref());
     let retry = event_processor
         && !running
         && input_ready
         && (editor.is_some_and(|e| e.error.is_some()) || job_message.is_some());
-    let message = job_message
-        .filter(|_| {
-            !running
-                || energy
-                || sections
-                || descriptor
-                || event_processor
-                || kind == LayerKind::OnsetStrength
-        })
-        .map(str::to_owned);
-    let mut warning = false;
-    let status = if separation {
-        let feedback = input_error.or_else(|| {
-            view.layers
-                .hpss_result(&id)?
-                .completed
-                .output
-                .as_ref()
-                .filter(|s| {
-                    view.input_stale(id)
-                        || !view
-                            .resolve_source_ref(
-                                crate::processing::inputs::audio::AudioInput::Layer(id),
-                            )
-                            .is_ok_and(|ready| ready.key == s.key)
-                })
-                .map(|_| "Input changed — separate again".into())
-        });
-        match (message, feedback) {
-            (Some(m), Some(f)) => Some(format!("{m} · {f}")),
-            (m, f) => m.or(f),
-        }
-    } else if stem {
-        if running {
-            None
-        } else {
-            message.or(input_error)
-        }
-    } else {
-        let input = view.input_feedback(id, processing, input_error);
-        warning = energy && (error.is_some() || input.is_some());
-        let detail = error.clone().or(message.filter(|_| !processing));
-        let feedback = combine_feedback(detail, input);
-        if energy || sections || descriptor {
-            feedback
-        } else {
-            label_editor.and_then(|e| e.error.clone()).or(feedback)
-        }
-    };
-    let status_present = status.is_some();
-    let status = status.unwrap_or_default();
     let action = Action::for_kind(kind);
     let start_disabled = if stem {
         view.import.loading || !input_ready || running
@@ -315,7 +203,7 @@ pub fn inspector(
                 .when(!separation && !stem, |el| {
                     el.font_weight(gpui_kit::FontWeight::MEDIUM)
                 })
-                .child(title),
+                .child(layer_title(view, id, count, selected_count)),
         )
         .when(descriptor, |el| {
             let scale = match view.layers.descriptor(id).unwrap() {
@@ -391,36 +279,7 @@ pub fn inspector(
             )
         })
         .when(selectable, |el| {
-            el.child(
-                Button::new("accept-event")
-                    .secondary()
-                    .small()
-                    .label(if sections {
-                        if pending > 1 {
-                            format!("Accept sections ({pending})")
-                        } else if selected_count > 0 && pending == 0 {
-                            "Accepted".into()
-                        } else {
-                            "Accept section".into()
-                        }
-                    } else if selected_count > 0 && pending == 0 {
-                        "Accepted".into()
-                    } else if selected_count > 1 {
-                        format!("Accept selected ({pending})")
-                    } else {
-                        "Accept cue".into()
-                    })
-                    .when(!sections, |b| {
-                        b.accessibility_label("Accept selected events as cues")
-                    })
-                    .disabled(
-                        pending == 0
-                            || disabled
-                            || view.input_stale(id)
-                            || (!sections && view.event_drag.is_some()),
-                    )
-                    .on_click(cx.listener(|v, _, w, cx| v.accept_event(w, cx))),
-            )
+            el.child(accept_button(view, id, selected_count, disabled, cx))
         });
     let frame = crate::app::presentation::inspector_frame("layer-inspector")
         .h_auto()
@@ -454,28 +313,174 @@ pub fn inspector(
                 ))
             },
         );
-    if descriptor {
-        return frame
-            .when(status_present, |el| {
-                el.child(
-                    div()
-                        .id("descriptor-warning")
-                        .test_support()
-                        .text_size(px(11.0))
-                        .text_color(rgb(0xffc4c4))
-                        .child(status),
-                )
-            })
-            .into_any_element();
+    frame
+        .children(status_row(
+            view,
+            id,
+            processing,
+            running,
+            job_message,
+            input_error,
+        ))
+        .into_any_element()
+}
+
+fn layer_title(view: &Workspace, id: LayerId, count: usize, selected_count: usize) -> String {
+    let sections = id.kind() == LayerKind::Sections;
+    match id.kind() {
+        LayerKind::Energy => {
+            let applied = view
+                .layers
+                .curve_result(&id)
+                .and_then(|s| s.output.as_ref())
+                .and_then(|o| o.energy())
+                .map_or_else(|| *view.layers.energy(id).unwrap(), |e| e.config);
+            format!(
+                "{} · {} · {}",
+                view.layers.name(id),
+                applied.method.name(),
+                applied.method.scale()
+            )
+        }
+        LayerKind::OnsetStrength => "Onset strength · Relative attack energy".into(),
+        LayerKind::Audio
+        | LayerKind::Harmonic
+        | LayerKind::Percussive
+        | LayerKind::Stem
+        | LayerKind::Density
+        | LayerKind::FrequencyBalance => view.layers.name(id),
+        _ => format!(
+            "{} · {count} {}{}",
+            view.layers.name(id),
+            if count == 1 {
+                "suggestion"
+            } else {
+                "suggestions"
+            },
+            if selected_count > 1 || (sections && selected_count == 1) {
+                format!(" · {selected_count} selected")
+            } else if sections {
+                String::new()
+            } else {
+                view.selected_event().map_or(String::new(), |(_, t)| {
+                    format!(" · {}", crate::timeline::time_label(t, true))
+                })
+            }
+        ),
     }
-    if stem {
-        return frame
-            .when(!status.is_empty(), |el| {
-                el.child(secondary_text().child(status))
-            })
-            .into_any_element();
+}
+
+fn accept_button(
+    view: &Workspace,
+    id: LayerId,
+    selected: usize,
+    disabled: bool,
+    cx: &mut Context<Workspace>,
+) -> Button {
+    let sections = id.kind() == LayerKind::Sections;
+    let pending = if selected == 0 {
+        0
+    } else {
+        view.pending_selected_count()
+    };
+    let label = if selected > 0 && pending == 0 {
+        "Accepted".into()
+    } else if sections && pending > 1 {
+        format!("Accept sections ({pending})")
+    } else if sections {
+        "Accept section".into()
+    } else if selected > 1 {
+        format!("Accept selected ({pending})")
+    } else {
+        "Accept cue".into()
+    };
+    Button::new("accept-event")
+        .secondary()
+        .small()
+        .label(label)
+        .when(!sections, |b| {
+            b.accessibility_label("Accept selected events as cues")
+        })
+        .disabled(pending == 0 || disabled || view.input_stale(id) || view.event_drag.is_some())
+        .on_click(cx.listener(|v, _, w, cx| v.accept_event(w, cx)))
+}
+
+fn status_row(
+    view: &Workspace,
+    id: LayerId,
+    processing: bool,
+    running: bool,
+    job_message: Option<&str>,
+    input_error: Option<String>,
+) -> Option<AnyElement> {
+    let kind = id.kind();
+    let message = job_message
+        .filter(|_| !running && !processing)
+        .map(str::to_owned);
+    if kind == LayerKind::Stem {
+        return message
+            .or(input_error)
+            .filter(|text| !running && !text.is_empty())
+            .map(|text| secondary_text().child(text).into_any_element());
     }
-    let status = div()
+    if kind.component().is_some() {
+        let feedback = input_error.or_else(|| {
+            view.layers
+                .hpss_result(&id)?
+                .completed
+                .output
+                .as_ref()
+                .filter(|s| {
+                    view.input_stale(id)
+                        || !view
+                            .resolve_source_ref(
+                                crate::processing::inputs::audio::AudioInput::Layer(id),
+                            )
+                            .is_ok_and(|ready| ready.key == s.key)
+                })
+                .map(|_| "Input changed — separate again".into())
+        });
+        let status = match (message, feedback) {
+            (Some(m), Some(f)) => Some(format!("{m} · {f}")),
+            (m, f) => m.or(f),
+        };
+        return Some(status_line(kind, status, false));
+    }
+    let numeric = view.numeric_controls_for(id).and_then(|e| e.error.as_ref());
+    let label = view.label_editor(id).and_then(|e| e.error.as_ref());
+    let error = match kind {
+        LayerKind::Energy | LayerKind::Sections => numeric.or(label),
+        _ if kind.is_descriptor() || kind.is_event_processor() => numeric,
+        _ => None,
+    };
+    let input = view.input_feedback(id, processing, input_error);
+    let highlight = error.is_some() || (kind == LayerKind::Energy && input.is_some());
+    let feedback = combine_feedback(error.cloned().or(message), input);
+    if kind.is_descriptor() {
+        return feedback.map(|text| {
+            div()
+                .id("descriptor-warning")
+                .test_support()
+                .text_size(px(11.0))
+                .text_color(rgb(0xffc4c4))
+                .child(text)
+                .into_any_element()
+        });
+    }
+    let status = match kind {
+        LayerKind::Energy | LayerKind::Sections => feedback,
+        _ => label.cloned().or(feedback),
+    };
+    Some(status_line(kind, status, highlight))
+}
+
+fn status_line(kind: LayerKind, text: Option<String>, highlight: bool) -> AnyElement {
+    let separation = kind.component().is_some();
+    let energy = kind == LayerKind::Energy;
+    let warning = energy && highlight;
+    let hidden = text.is_none();
+    let text = text.unwrap_or_default();
+    let status = secondary_text()
         .id(if separation {
             "hpss-status"
         } else {
@@ -483,40 +488,35 @@ pub fn inspector(
         })
         .test_support()
         .when(separation, |el| el.role(gpui_kit::accesskit::Role::Label))
-        .aria_label(status.clone())
-        .text_size(px(12.0))
-        .text_color(rgb(if warning {
-            0xffc4c4
-        } else if sections && error.is_some() {
-            0xffb3ad
-        } else {
-            0xb5b5b5
-        }))
-        .when(energy, |el| el.flex_1().min_w_0())
-        .when(warning, |el| el.font_weight(gpui_kit::FontWeight::MEDIUM))
-        .when(!warning && !separation, |el| el.truncate())
-        .when(!status_present, |el| el.h_0())
-        .child(status);
-    frame
-        .child(if energy {
-            div()
-                .id(if warning {
-                    "energy-warning"
-                } else {
-                    "energy-feedback"
-                })
-                .test_support()
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .when(warning, |el| {
-                    el.rounded(px(6.0)).p(px(8.0)).bg(rgba(0xff736b16))
-                })
-                .child(status)
-                .into_any_element()
-        } else {
-            status.into_any_element()
+        .aria_label(text.clone())
+        .when(kind == LayerKind::Sections && highlight, |el| {
+            el.text_color(rgb(0xffb3ad))
         })
+        .when(energy, |el| el.flex_1().min_w_0())
+        .when(warning, |el| {
+            el.text_color(rgb(0xffc4c4))
+                .font_weight(gpui_kit::FontWeight::MEDIUM)
+        })
+        .when(!warning && !separation, |el| el.truncate())
+        .when(hidden, |el| el.h_0())
+        .child(text);
+    if !energy {
+        return status.into_any_element();
+    }
+    div()
+        .id(if warning {
+            "energy-warning"
+        } else {
+            "energy-feedback"
+        })
+        .test_support()
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .when(warning, |el| {
+            el.rounded(px(6.0)).p(px(8.0)).bg(rgba(0xff736b16))
+        })
+        .child(status)
         .into_any_element()
 }
 

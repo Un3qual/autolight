@@ -27,7 +27,6 @@ fn release_can_precede_polling_or_follow_cancellation() {
 #[should_panic(expected = "worker gate dropped without release")]
 fn dropping_the_sender_cannot_unblock_a_test_successfully() {
     use futures::FutureExt;
-    let (release, wait) = gate_pair();
-    drop(release);
+    let (_, wait) = gate_pair();
     let _ = wait.now_or_never();
 }

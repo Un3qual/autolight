@@ -70,26 +70,19 @@ pub(super) fn layout_rows(visible: Vec<(Layer, usize)>, height: f32) -> Vec<Row>
             top: 0.0,
             height: if layer.collapsed {
                 22.0
+            } else if let Some(height) = layer.height {
+                height
             } else {
-                layer.height.unwrap_or(match layer.id.kind() {
-                    LayerKind::Audio
-                    | LayerKind::Harmonic
-                    | LayerKind::Percussive
-                    | LayerKind::FrequencyFilter
-                    | LayerKind::Stem => 0.0,
-                    LayerKind::Annotations => {
-                        if compact {
-                            72.0
-                        } else {
-                            96.0
-                        }
-                    }
+                match layer.id.kind() {
+                    kind if kind.is_audio() => 0.0,
+                    LayerKind::Annotations if compact => 72.0,
+                    LayerKind::Annotations => 96.0,
                     LayerKind::OnsetStrength
                     | LayerKind::Energy
                     | LayerKind::Density
                     | LayerKind::FrequencyBalance => 60.0,
                     _ => 48.0,
-                })
+                }
             },
         })
         .collect();

@@ -1,6 +1,6 @@
 use crate::app::workspace::Menu;
 use crate::{
-    layers::{LayerId, LayerKind},
+    layers::{LayerId, LayerKind, Layers},
     tests::support::setup,
     timeline::{
         audio_appearance::AudioDisplay,
@@ -242,7 +242,7 @@ fn spectrogram_ui_choices_reset_and_keyboard(cx: &mut TestAppContext) {
     let (view, cx, _) = crate::tests::support::setup_layers(
         cx,
         crate::app::preferences::Preferences::at(None),
-        Default::default(),
+        Layers::default(),
     );
     cx.simulate_resize(gpui_kit::size(gpui_kit::px(820.0), gpui_kit::px(460.0)));
     cx.run_until_parked();

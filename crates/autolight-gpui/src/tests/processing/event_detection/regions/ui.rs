@@ -2,7 +2,7 @@ use crate::layers::LayerLayout;
 use crate::{
     app::workspace::Workspace,
     layers::{LayerId, LayerKind},
-    processing::event_detection::{DetectorSettings, RegionMode},
+    processing::event_detection::{DetectorSettings, RegionMode, RegionSettings},
     tests::support::{install_region_steps as publish, setup},
 };
 use gpui_kit::{
@@ -528,7 +528,7 @@ fn regions_ui_pending_and_row_geometry(cx: &mut TestAppContext) {
             v.layers.move_before(copy, Some(id));
             v.select_layer(id, w, cx);
             v.jobs.gate = Some(Box::pin(std::future::pending()));
-            v.set_and_submit_events(id, DetectorSettings::Regions(Default::default()), cx)
+            v.set_and_submit_events(id, DetectorSettings::Regions(RegionSettings::default()), cx)
                 .unwrap();
         })
     });

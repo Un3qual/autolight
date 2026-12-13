@@ -2,7 +2,7 @@ use crate::{
     layers::{LayerId, LayerKind, Layers},
     processing::{
         energy_detection::methods::{Band, Method},
-        event_detection::{DetectorSettings, RegionMode},
+        event_detection::{DetectorSettings, RegionMode, RegionSettings},
     },
     tests::support::{gate_pair, install_region_steps as publish, setup},
 };
@@ -258,7 +258,7 @@ fn regions_state_import_rejects_late_completion(cx: &mut TestAppContext) {
     let (source, token) = view.update(cx, |v, cx| {
         let source = v.sources.original_source().cloned().unwrap();
         v.jobs.gate = Some(wait);
-        v.set_and_submit_events(id, DetectorSettings::Regions(Default::default()), cx)
+        v.set_and_submit_events(id, DetectorSettings::Regions(RegionSettings::default()), cx)
             .unwrap();
         let token = v.jobs.get(&id).unwrap().token().cloned().unwrap();
         v.import_path(source.audio_path().to_path_buf(), cx);

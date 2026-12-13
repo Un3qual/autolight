@@ -1,7 +1,7 @@
 use crate::app::workspace::Menu;
 use crate::layers::LayerLayout;
 use crate::{
-    layers::{LayerId, LayerKind},
+    layers::{LayerId, LayerKind, Layers},
     tests::support::setup,
 };
 use gpui_kit::{
@@ -597,7 +597,7 @@ fn compact_cue_list_and_collapsible_inspector_preserve_song_space(cx: &mut TestA
     let (view, cx, _) = crate::tests::support::setup_layers(
         cx,
         crate::app::preferences::Preferences::at(None),
-        Default::default(),
+        Layers::default(),
     );
     cx.simulate_resize(size(px(820.), px(460.)));
     cx.run_until_parked();

@@ -1,8 +1,7 @@
 //! Main window composition.
 use super::{Quit, Workspace};
-use crate::layers::LayerLayout;
 use crate::{
-    layers::{LayerKind, RULER_HEIGHT},
+    layers::{LayerKind, LayerLayout, RULER_HEIGHT, Row},
     timeline,
 };
 use gpui_kit::{
@@ -39,36 +38,7 @@ impl Render for Workspace {
         if let Some(appearance) = self.layers.appearance(self.layers.selected) {
             self.playback.set_eq_spectrum_settings(appearance.spectrum);
         }
-        let scrolling_enabled = !self.scrubbing
-            && !self.cue_gesture_active()
-            && self.grid_drag.is_none()
-            && self.layer_edit.is_none()
-            && self.event_drag.is_none();
-        if let Some(offset) = self
-            .layer_scrollbar
-            .take_request()
-            .filter(|_| scrolling_enabled)
-        {
-            self.layer_offset = offset;
-        }
-        let mut committed_rows = self
-            .layers
-            .rows(f32::from(self.timeline_bounds.size.height));
-        let scroll_max = self.layer_scroll_max_for(&committed_rows);
-        self.layer_offset = self.layer_offset.clamp(0.0, scroll_max);
-        for row in &mut committed_rows {
-            row.top -= self.layer_offset;
-        }
-        let height = self.layer_viewport_height() - RULER_HEIGHT;
-        self.layer_scrollbar.sync(
-            Bounds::new(
-                self.timeline_bounds.origin + gpui_kit::point(px(0.0), px(RULER_HEIGHT)),
-                gpui_kit::size(self.timeline_bounds.size.width, px(height)),
-            ),
-            gpui_kit::size(self.timeline_bounds.size.width, px(height + scroll_max)),
-            gpui_kit::point(px(0.0), px(-self.layer_offset)),
-            scrolling_enabled,
-        );
+        let (committed_rows, scroll_max) = self.scrolled_rows();
         self.retire_spectrogram_images(window);
         self.prepare_spectrogram_rows(
             &committed_rows,
@@ -94,7 +64,6 @@ impl Render for Workspace {
         let loaded = self.sources.original_source().is_some();
         let compact_browser = self.annotation_browser.open
             && crate::layers::panel::space_beside_browser(window) < self.rail_width;
-        let drag_owner = cx.entity();
         div()
             .id("workspace")
             .relative()
@@ -149,45 +118,7 @@ impl Render for Workspace {
                 },
             ))
             .on_action(|_: &Quit, _, cx| cx.quit())
-            .child(
-                gpui_kit::canvas(
-                    |_, _, _| (),
-                    move |_, _, window, _| {
-                        let file_owner = drag_owner.clone();
-                        window.on_mouse_event(move |event: &FileDropEvent, phase, _, cx| {
-                            if phase == gpui_kit::DispatchPhase::Bubble
-                                && matches!(event, FileDropEvent::Exited | FileDropEvent::Ended)
-                            {
-                                file_owner.update(cx, |view, cx| {
-                                    if view.audio_drop_files.take().is_some() {
-                                        cx.notify();
-                                    }
-                                });
-                            }
-                        });
-                        window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                            if phase == gpui_kit::DispatchPhase::Bubble {
-                                drag_owner.update(cx, |view, cx| {
-                                    view.drag(event, window, cx);
-                                    if view.layers.selected.kind() == LayerKind::FrequencyFilter
-                                        && view.inspector_open
-                                        && !view.import.loading
-                                    {
-                                        view.hover_eq_band(
-                                            view.layers.selected,
-                                            event.position,
-                                            window,
-                                            cx,
-                                        );
-                                    }
-                                });
-                            }
-                        });
-                    },
-                )
-                .absolute()
-                .size_full(),
-            )
+            .child(Self::drag_listeners(cx))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::end_scrub))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::end_scrub))
             .child(self.title_bar(cx))
@@ -338,5 +269,82 @@ impl Render for Workspace {
                         ),
                 )
             })
+    }
+}
+
+impl Workspace {
+    fn scrolled_rows(&mut self) -> (Vec<Row>, f32) {
+        let scrolling_enabled = !self.scrubbing
+            && !self.cue_gesture_active()
+            && self.grid_drag.is_none()
+            && self.layer_edit.is_none()
+            && self.event_drag.is_none();
+        if let Some(offset) = self
+            .layer_scrollbar
+            .take_request()
+            .filter(|_| scrolling_enabled)
+        {
+            self.layer_offset = offset;
+        }
+        let mut rows = self
+            .layers
+            .rows(f32::from(self.timeline_bounds.size.height));
+        let scroll_max = self.layer_scroll_max_for(&rows);
+        self.layer_offset = self.layer_offset.clamp(0.0, scroll_max);
+        for row in &mut rows {
+            row.top -= self.layer_offset;
+        }
+        let height = self.layer_viewport_height() - RULER_HEIGHT;
+        self.layer_scrollbar.sync(
+            Bounds::new(
+                self.timeline_bounds.origin + gpui_kit::point(px(0.0), px(RULER_HEIGHT)),
+                gpui_kit::size(self.timeline_bounds.size.width, px(height)),
+            ),
+            gpui_kit::size(self.timeline_bounds.size.width, px(height + scroll_max)),
+            gpui_kit::point(px(0.0), px(-self.layer_offset)),
+            scrolling_enabled,
+        );
+        (rows, scroll_max)
+    }
+
+    fn drag_listeners(cx: &Context<Self>) -> impl IntoElement {
+        let drag_owner = cx.entity();
+        gpui_kit::canvas(
+            |_, _, _| (),
+            move |_, _, window, _| {
+                let file_owner = drag_owner.clone();
+                window.on_mouse_event(move |event: &FileDropEvent, phase, _, cx| {
+                    if phase == gpui_kit::DispatchPhase::Bubble
+                        && matches!(event, FileDropEvent::Exited | FileDropEvent::Ended)
+                    {
+                        file_owner.update(cx, |view, cx| {
+                            if view.audio_drop_files.take().is_some() {
+                                cx.notify();
+                            }
+                        });
+                    }
+                });
+                window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                    if phase == gpui_kit::DispatchPhase::Bubble {
+                        drag_owner.update(cx, |view, cx| {
+                            view.drag(event, window, cx);
+                            if view.layers.selected.kind() == LayerKind::FrequencyFilter
+                                && view.inspector_open
+                                && !view.import.loading
+                            {
+                                view.hover_eq_band(
+                                    view.layers.selected,
+                                    event.position,
+                                    window,
+                                    cx,
+                                );
+                            }
+                        });
+                    }
+                });
+            },
+        )
+        .absolute()
+        .size_full()
     }
 }

@@ -1,5 +1,5 @@
 use crate::{
-    layers::{LayerId, LayerKind},
+    layers::{LayerId, LayerKind, Layers},
     tests::support::setup,
 };
 use gpui_kit::{TestAppContext, test::TestWindowExt};
@@ -637,7 +637,7 @@ fn new_song_starts_with_audio_and_cues_and_reuses_requested_analysis(cx: &mut Te
     let (view, cx, _) = crate::tests::support::setup_layers(
         cx,
         crate::app::preferences::Preferences::at(None),
-        Default::default(),
+        Layers::default(),
     );
     view.read_with(cx, |v, _| {
         assert_eq!(

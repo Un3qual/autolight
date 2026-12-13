@@ -2,10 +2,10 @@
 
 ## Handoff
 
-**Status** — Compact macOS workspace complete. PR #18 review follow-up in progress.
+**Status** — Compact macOS workspace and PR #18 review changes complete.
 
-**Changed** — Shared secondary text preserves the gray palette. Layer creation shares one record initializer. Spectral embedding, detector inputs and playback replacement now have dedicated functions. Tests name their grid and detector defaults.
+**Changed** — Shared secondary text preserves the gray palette. Inspector feedback, scrolling, EQ previews, spectral embedding, detector inputs and playback transitions have smaller functions. Layer creation shares one initializer. Tests name their defaults.
 
-**Verification** — Release tests passed for analysis, app, audio and playback (477 passed, 8 ignored) and the affected UI (118 passed, 1 ignored). Both CodeQL paths originate in opt-in model tests that read operator-specified fixtures.
+**Verification** — All PROCESS gates passed (1,210 release tests passed, 44 ignored). The silent native playback test passed twice with zero stream errors. The undrained visualizer queue dropped 20 and 25 blocks. Both CodeQL paths originate in opt-in model tests that read operator-specified fixtures.
 
-**Next batch** — Finish GPUI review cleanup and run the PROCESS gates before pushing.
+**Next batch** — Use ROADMAP for the next product batch.
