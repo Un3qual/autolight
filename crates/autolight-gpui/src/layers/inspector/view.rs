@@ -1,5 +1,5 @@
 use crate::{
-    app::workspace::Workspace,
+    app::{presentation::secondary_text, workspace::Workspace},
     layers::{LayerId, LayerKind},
 };
 use gpui_kit::{
@@ -324,12 +324,7 @@ pub fn inspector(
                 }
                 _ => "0–100% band power".into(),
             };
-            el.child(
-                div()
-                    .text_size(px(11.0))
-                    .text_color(rgb(0xb5b5b5))
-                    .child(scale),
-            )
+            el.child(secondary_text().text_size(px(11.0)).child(scale))
         })
         .when_some(view.beat_offset_editor(id), |el, offset| {
             el.child(crate::controls::numeric_parameter::control(
@@ -476,7 +471,7 @@ pub fn inspector(
     if stem {
         return frame
             .when(!status.is_empty(), |el| {
-                el.child(crate::app::presentation::secondary_text().child(status))
+                el.child(secondary_text().child(status))
             })
             .into_any_element();
     }

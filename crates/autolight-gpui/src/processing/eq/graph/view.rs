@@ -3,7 +3,10 @@ use super::{
     Cache, Curves, GraphDomain, band_y, interaction::creation_kind, spectrum::spectrum_path, y_at,
 };
 use crate::{
-    app::workspace::{DeleteCue, Workspace},
+    app::{
+        presentation::secondary_text,
+        workspace::{DeleteCue, Workspace},
+    },
     layers::LayerId,
 };
 use gpui_kit::{
@@ -210,13 +213,12 @@ pub fn view(view: &Workspace, id: LayerId, cx: &mut Context<Workspace>) -> impl 
                 .min_h_0()
                 .gap(px(5.0))
                 .child(
-                    div()
+                    secondary_text()
                         .w(px(38.0))
                         .flex()
                         .flex_col()
                         .justify_between()
                         .text_size(px(11.0))
-                        .text_color(rgb(0xb5b5b5))
                         .child("+24 dB")
                         .child("0")
                         .child("−24"),
@@ -424,13 +426,12 @@ pub fn view(view: &Workspace, id: LayerId, cx: &mut Context<Workspace>) -> impl 
                         }),
                 )
                 .child(
-                    div()
+                    secondary_text()
                         .w(px(54.0))
                         .flex()
                         .flex_col()
                         .justify_between()
                         .text_size(px(11.0))
-                        .text_color(rgb(0xb5b5b5))
                         .child("+12 dBFS")
                         .child(format!("{:.0}", 12.0 - f32::from(display.range_db) / 2.0))
                         .child(format!("{}", 12_i32 - i32::from(display.range_db))),
@@ -443,13 +444,12 @@ pub fn view(view: &Workspace, id: LayerId, cx: &mut Context<Workspace>) -> impl 
                 .flex_shrink_0()
                 .child(div().w(px(38.0)).flex_shrink_0())
                 .child(
-                    div()
+                    secondary_text()
                         .relative()
                         .flex_1()
                         .min_w_0()
                         .h(px(14.0))
                         .text_size(px(11.0))
-                        .text_color(rgb(0xb5b5b5))
                         .children(
                             [
                                 (20.0, "20"),

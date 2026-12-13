@@ -1,5 +1,5 @@
 use super::{ToggleAnnotationBrowser, processor};
-use crate::app::presentation::toolbar_icon;
+use crate::app::presentation::{secondary_text, toolbar_icon};
 use crate::app::workspace::Workspace;
 use gpui_kit::{
     Context, IntoElement, TestSupportExt,
@@ -192,13 +192,15 @@ fn item(view: &Workspace, index: usize, cx: &mut Context<Workspace>) -> gpui_kit
                 .font_family(".AppleSystemUIFontMonospaced")
                 .text_size(px(12.0))
                 .child(crate::timeline::time_label(entry.seconds, true))
-                .child(div().text_size(px(11.0)).text_color(rgb(0xb5b5b5)).child(
-                    if cue.is_point() {
-                        "Point".into()
-                    } else {
-                        format!("{duration:.3} s")
-                    },
-                )),
+                .child(
+                    secondary_text()
+                        .text_size(px(11.0))
+                        .child(if cue.is_point() {
+                            "Point".into()
+                        } else {
+                            format!("{duration:.3} s")
+                        }),
+                ),
         )
         .child(
             div()
@@ -209,10 +211,9 @@ fn item(view: &Workspace, index: usize, cx: &mut Context<Workspace>) -> gpui_kit
                 .gap(px(3.0))
                 .child(div().truncate().child(cue.name.clone()))
                 .child(
-                    div()
+                    secondary_text()
                         .truncate()
                         .text_size(px(11.0))
-                        .text_color(rgb(0xb5b5b5))
                         .child(format!("{} · {}", source.name, processor(cue))),
                 ),
         )
@@ -252,7 +253,7 @@ pub(crate) fn panel(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoE
                 .items_center()
                 .gap(px(6.0))
                 .child(div().flex_1().child("Annotations"))
-                .child(div().text_size(px(11.0)).text_color(rgb(0xb5b5b5)).child(
+                .child(secondary_text().text_size(px(11.0)).child(
                     if browser.total == browser.rows.len() {
                         browser.total.to_string()
                     } else {
@@ -326,17 +327,11 @@ pub(crate) fn panel(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoE
                 .child(filter(view, false, cx)),
         )
         .when(browser.rows.is_empty(), |el| {
-            el.child(
-                div()
-                    .p(px(18.0))
-                    .text_size(px(12.0))
-                    .text_color(rgb(0xb5b5b5))
-                    .child(if browser.total == 0 {
-                        "No annotations"
-                    } else {
-                        "No matches"
-                    }),
-            )
+            el.child(secondary_text().p(px(18.0)).child(if browser.total == 0 {
+                "No annotations"
+            } else {
+                "No matches"
+            }))
         })
         .child(
             uniform_list(

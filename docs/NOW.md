@@ -2,10 +2,10 @@
 
 ## Handoff
 
-**Status** — Compact macOS workspace complete. The interface stays black and gray, with color reserved for audio data, cues and status.
+**Status** — Compact macOS workspace complete. PR #18 review follow-up in progress.
 
-**Changed** — The first song opens with audio and annotations. Analysis follows the selected audio branch. The resizable layer panel, cue browser and collapsible inspector give the timeline more room. Cue times preserve untouched frames. README covers the revised controls.
+**Changed** — Annotation metadata, descriptor scales and EQ axes use shared secondary text. The existing 11 and 12 px sizes and gray palette are unchanged.
 
-**Verification** — All gates in PROCESS passed (1,210 release tests passed, 44 ignored). Core ML required native temporary-directory access. Checked the release app at 1200×740 and 820×460 with a generated WAV, including cues, resizing, Energy, EQ, grid and advanced spectrogram controls.
+**Verification** — Focused release tests for the browser, descriptors and EQ passed (118 passed, 1 ignored). Both CodeQL paths originate in opt-in model tests that read operator-specified fixtures.
 
-**Next batch** — No UI work pending. Use ROADMAP for the next product batch.
+**Next batch** — Review the linked Rust analyzer findings, preserve behavior and run the PROCESS gates before pushing.
