@@ -10,6 +10,7 @@ use crate::{
         jobs::Jobs,
     },
 };
+use autolight_analysis::beat_grid::BeatGrid;
 use std::sync::{Arc, atomic::Ordering};
 
 fn install(layers: &Layers) -> Jobs {
@@ -29,13 +30,13 @@ fn apply(
     (drag, audition): (Option<LayerId>, AudioInput),
 ) -> crate::processing::graph::invalidation::Effects {
     let sources = AudioSources::default();
-    let queries = Queries::new(layers, &sources, jobs, Default::default(), false);
+    let queries = Queries::new(layers, &sources, jobs, BeatGrid::default(), false);
     let invalidation = Invalidation::new(&queries, primary, roots, include_roots, policy);
     invalidation.apply(layers, jobs, drag, audition)
 }
 #[test]
 fn invalidation_diamond_cancels_each_layer_once_and_keeps_root_feedback() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let regions = layers
         .insert(
             LayerKind::Regions,
@@ -71,12 +72,19 @@ fn invalidation_diamond_cancels_each_layer_once_and_keeps_root_feedback() {
         });
     }
     let mut jobs = install(&layers);
+    let mut sources = AudioSources::default();
+    sources.set_original(
+        1,
+        autolight_audio::test_support::AudioFixture::new(8000, 1, 64, |_, _| 0.0).source,
+    );
     let tokens: Vec<_> = [regions, first, second]
         .into_iter()
         .map(|id| {
-            let job = jobs.get_mut(&id).unwrap();
-            let token = job.begin().unwrap();
-            job.message = Some("old feedback".into());
+            let queries = Queries::new(&layers, &sources, &jobs, BeatGrid::default(), false);
+            let input = queries.analysis_source(id).unwrap();
+            let origin = queries.origin_for_input(id, &input).unwrap();
+            let token = jobs.begin(id, origin, 1).unwrap();
+            jobs.get_mut(&id).unwrap().message = Some("old feedback".into());
             (id, token)
         })
         .collect();
@@ -113,7 +121,7 @@ fn invalidation_keeps_available_and_retained_audio_separate_without_freeing_work
         AuditionInvalidation::Fallback,
         AuditionInvalidation::RetainApplied,
     ] {
-        let mut layers = Layers::default();
+        let mut layers = Layers::with_analysis();
         let id = layers
             .insert(
                 LayerKind::FrequencyFilter,
@@ -142,7 +150,12 @@ fn invalidation_keeps_available_and_retained_audio_separate_without_freeing_work
         layers.filters_result_mut(&id).unwrap().completed.output = Some(audio.clone());
         layers.computation_mut(id).unwrap().available = true;
         let mut jobs = install(&layers);
-        let token = jobs.get_mut(&id).unwrap().begin().unwrap();
+        let mut sources = AudioSources::default();
+        sources.set_original(1, audio.source.clone());
+        let origin = Queries::new(&layers, &sources, &jobs, BeatGrid::default(), false)
+            .computation_origin(id)
+            .unwrap();
+        let token = jobs.begin(id, origin, 1).unwrap();
         let saved = layers.record(id).unwrap().computation.clone();
         let effects = apply(
             &mut layers,
@@ -173,7 +186,7 @@ fn invalidation_keeps_available_and_retained_audio_separate_without_freeing_work
 }
 #[test]
 fn invalidation_overlapping_primary_and_secondary_paths_visit_once() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let ids = layers.subtree_ids(LayerId::Audio);
     let mut jobs = install(&layers);
     let effects = apply(
@@ -193,7 +206,7 @@ fn invalidation_overlapping_primary_and_secondary_paths_visit_once() {
 }
 #[test]
 fn invalidation_with_no_inputs_preserves_document_and_jobs() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let saved = layers.clone();
     let mut jobs = install(&layers);
     let effects = apply(

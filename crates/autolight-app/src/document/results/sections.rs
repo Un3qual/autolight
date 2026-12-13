@@ -68,6 +68,17 @@ impl SectionAnalysis {
         seconds: f64,
         rate: u32,
     ) -> Result<(), &'static str> {
+        self.starts[index] = self.boundary_value(index, seconds, rate)?;
+        Ok(())
+    }
+
+    /// Validate and round a proposed edit before taking a mutable history snapshot.
+    pub fn boundary_value(
+        &self,
+        index: usize,
+        seconds: f64,
+        rate: u32,
+    ) -> Result<f32, &'static str> {
         let (left, right) = self
             .boundary_limits(index, rate)
             .ok_or("The song start stays fixed.")?;
@@ -84,8 +95,7 @@ impl SectionAnalysis {
         if !stored.is_finite() || f64::from(stored) < left || f64::from(stored) > right {
             return Err("There is no representable boundary between these neighbors.");
         }
-        self.starts[index] = stored;
-        Ok(())
+        Ok(stored)
     }
     pub fn merge_previous(&mut self, index: usize) -> Result<(), &'static str> {
         if index == 0 || index >= self.starts.len() {

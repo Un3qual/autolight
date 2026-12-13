@@ -119,7 +119,6 @@ fn cue_organization_controls_and_inline_editor_fit_minimum_window(cx: &mut TestA
         let controls = window.find("cue-controls").bounds();
         let inspector = window.find("cue-inspector").bounds();
         for id in [
-            "add-cue",
             "duplicate-cue",
             "rename-cue",
             "copy-cue",
@@ -137,9 +136,10 @@ fn cue_organization_controls_and_inline_editor_fit_minimum_window(cx: &mut TestA
             );
         }
         assert!(controls.top() >= inspector.top() && controls.bottom() <= inspector.bottom());
-        for id in ["undo-cue", "redo-cue"] {
+        let tools = window.find("timeline-tools").bounds();
+        for id in ["undo-cue", "redo-cue", "add-point", "add-cue"] {
             let bounds = window.find(id).bounds();
-            assert!(bounds.top() >= px(60.0) && bounds.bottom() <= px(114.0));
+            assert!(bounds.top() >= tools.top() && bounds.bottom() <= tools.bottom());
             assert!(bounds.left() >= px(0.0) && bounds.right() <= px(820.0));
         }
         let lane = window.find("cue-lane").bounds();
@@ -476,6 +476,47 @@ fn cue_drag_cancel_focus_loss_and_outside_release(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn cue_time_edits_keep_untouched_frames_and_point_identity(cx: &mut TestAppContext) {
+    let (view, cx, _) = setup(cx);
+    view.update(cx, |v, cx| {
+        let editor = v.layers.active_cues_mut().unwrap();
+        *editor = crate::annotations::cues::CueEditor::new(4_410_000, 44_100);
+        editor.add(1.0 + 1.0 / 44_100.0);
+        v.history_changed(cx);
+    });
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        view.update(cx, |v, cx| {
+            assert_eq!(v.inspector.start.read(cx).value().as_str(), "00:01.000");
+            v.inspector
+                .name
+                .update(cx, |s, cx| s.set_value("Pickup", w, cx));
+            v.apply_cue(w, cx);
+            let editor = v.layers.active_cues_mut().unwrap();
+            let cue = editor.selected().unwrap();
+            assert_eq!((cue.start_frame, cue.end_frame), (44_101, 132_301));
+            editor.add_point(5.0, None);
+            v.history_changed(cx);
+        });
+        w.render_frame(cx);
+        view.update(cx, |v, cx| {
+            v.inspector
+                .start
+                .update(cx, |s, cx| s.set_value("01:60.00", w, cx));
+            v.apply_cue(w, cx);
+            assert!(v.inspector.error.is_some());
+            v.inspector
+                .start
+                .update(cx, |s, cx| s.set_value("01:02.00002", w, cx));
+            v.apply_cue(w, cx);
+            let cue = v.layers.active_cues().unwrap().selected().unwrap();
+            assert!(cue.is_point());
+            assert_eq!(cue.start_frame, 62 * 44_100 + 1);
+        });
+    });
+}
+
+#[gpui_kit::test]
 fn inspector_commits_atomically_and_text_focus_keeps_keys_local(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
     view.update(cx, |v, cx| {
@@ -760,7 +801,6 @@ fn event_lane_review_acceptance_and_rerun_preserve_authored_cues_and_audio(
             v.grid_analysis_layer.unwrap_or(LayerId::Beats),
             &token,
             Ok(event_output()),
-            f64::INFINITY,
         );
         v.layers
             .test_record_mut(LayerId::Downbeats)
@@ -813,7 +853,6 @@ fn event_lane_review_acceptance_and_rerun_preserve_authored_cues_and_audio(
             v.grid_analysis_layer.unwrap_or(LayerId::Beats),
             &token,
             Ok(event_output()),
-            f64::INFINITY,
         );
         assert_eq!(
             v.layers.active_cues().unwrap().selected().unwrap().name,
@@ -840,7 +879,6 @@ fn command_click_accepts_multiple_events_as_one_undo_action(cx: &mut TestAppCont
             v.grid_analysis_layer.unwrap_or(LayerId::Beats),
             &token,
             Ok(event_output()),
-            f64::INFINITY,
         );
         v.layers.active_cues_mut().unwrap().add(4.0);
         v.history_changed(cx);

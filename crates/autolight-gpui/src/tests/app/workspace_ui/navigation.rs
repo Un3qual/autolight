@@ -164,7 +164,7 @@ fn controls_have_names_keyboard_focus_and_fit_works(cx: &mut TestAppContext) {
         window.blur(cx);
         window.focus_next(cx);
         window.render_frame(cx);
-        assert_eq!(window.find("import").focused(), Some(true));
+        assert_eq!(window.find("play").focused(), Some(true));
         window.click("fit", cx);
     });
     assert_eq!(view.read_with(cx, |v, _| v.viewport.start_seconds), 0.0);

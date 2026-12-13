@@ -3,7 +3,9 @@ use crate::{
     app::workspace::Workspace,
     document::settings::Settings,
     layers::{LayerId, LayerKind},
-    processing::{energy_detection, graph::Change, jobs::Run, signal_descriptors::Basis},
+    processing::{
+        energy_detection, graph::Change, jobs::Run, signal_descriptors::Settings as Descriptor,
+    },
 };
 use gpui_kit::{Context, Window};
 use std::sync::{Arc, atomic::Ordering};
@@ -45,7 +47,7 @@ impl Workspace {
                 return;
             }
         };
-        let recipe = match self.computation_recipe(id) {
+        let recipe = match self.input_queries().computation_recipe(id) {
             Ok(recipe) => recipe,
             Err(error) => {
                 if let Some(editor) = self.numeric_controls_mut(id) {
@@ -128,11 +130,10 @@ impl Workspace {
                             config,
                             grid: recipe.grid,
                         },
-                        Settings::Descriptor(settings) => Request::Descriptor {
-                            basis: Basis::Audio(features),
-                            settings,
-                        },
-                        _ => unreachable!("audio curve producer"),
+                        Settings::Descriptor(Descriptor::Balance(config)) => {
+                            Request::Balance { features, config }
+                        }
+                        _ => return Err("Incompatible audio curve settings".into()),
                     }
                 };
                 let output = request.derive(&input, &cancel)?;
@@ -153,8 +154,10 @@ impl Workspace {
                         result.as_ref().map(|o| o.curve.values().len())
                     );
                 }
-                let outcome =
-                    v.complete_analysis(completion, result, |v, id| v.curve_result_mut(&id));
+                let outcome = v.complete_analysis(
+                    completion,
+                    result.map(crate::processing::jobs::Output::Curve),
+                );
                 if outcome == crate::processing::jobs::Outcome::Discarded {
                     return outcome;
                 }

@@ -97,7 +97,7 @@ fn preparation_lookup_timing(cx: &mut TestAppContext) {
             .unwrap()
     });
     view.read_with(cx, |v, _cx| {
-        let settings = v.detector_settings(LayerId::Events).unwrap();
+        let settings = v.layers.detector_settings(LayerId::Events).unwrap();
         let changed = Arc::new(Strength::new(vec![0.3; 2000], 0.05, 100.0).unwrap());
         for (label, id, curve) in [
             ("preparation-local", LayerId::Events, &curve),

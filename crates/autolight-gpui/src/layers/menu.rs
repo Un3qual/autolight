@@ -1,7 +1,7 @@
 use crate::app::workspace::Menu;
 use crate::{
     app::workspace::Workspace,
-    layers::{LayerKind, Row},
+    layers::{LayerId, LayerKind, Row},
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
@@ -19,8 +19,14 @@ pub(crate) fn choice_button(
     popup: &gpui_kit::Entity<gpui_kit::component::popover::PopoverState>,
     choose: impl Fn(&mut Workspace, &mut gpui_kit::Window, &mut Context<Workspace>) + Clone + 'static,
 ) -> Button {
+    let label = label.into();
     activate_choice(
-        Button::new(id).ghost().small().label(label).w_full(),
+        Button::new(id)
+            .ghost()
+            .small()
+            .w_full()
+            .accessibility_label(label.clone())
+            .child(div().w_full().text_left().truncate().child(label)),
         owner,
         popup,
         choose,
@@ -36,6 +42,7 @@ pub(crate) fn processor_selector<E: IntoElement>(
     content: impl Fn(
         &gpui_kit::Entity<Workspace>,
         &gpui_kit::Entity<gpui_kit::component::popover::PopoverState>,
+        &gpui_kit::App,
     ) -> E
     + 'static,
 ) -> Popover {
@@ -50,7 +57,7 @@ pub(crate) fn processor_selector<E: IntoElement>(
             })
         })
         .trigger(trigger)
-        .content(move |_, _, cx| content(&contents, &cx.entity()))
+        .content(move |_, _, cx| content(&contents, &cx.entity(), cx))
 }
 
 /// Standard choice menus keep typed values and processor-specific edits at the call site.
@@ -63,7 +70,7 @@ pub(crate) fn choices<T: Clone + 'static>(
     cx: &Context<Workspace>,
     choose: impl Fn(&mut Workspace, T, &mut gpui_kit::Window, &mut Context<Workspace>) + Clone + 'static,
 ) -> Popover {
-    processor_selector(view, key, trigger, cx, move |owner, popup| {
+    processor_selector(view, key, trigger, cx, move |owner, popup, _| {
         div()
             .flex()
             .flex_col()
@@ -99,6 +106,120 @@ fn activate_choice(
         .on_click(move |_, window, cx| activate(window, cx))
 }
 
+fn heading(text: impl Into<gpui_kit::SharedString>) -> gpui_kit::Div {
+    div()
+        .px(px(8.0))
+        .py(px(4.0))
+        .text_size(px(12.0))
+        .text_color(rgb(0xb8b8b8))
+        .child(text.into())
+}
+
+/// Open an existing analysis on this input, or install it with the same path as the row menu.
+pub fn analysis(view: &Workspace, cx: &Context<Workspace>) -> Popover {
+    let selected = view.layers.selected;
+    // Stay on the same audio branch when switching between analyses.
+    let audio = std::iter::successors(view.layers.record(selected), |row| {
+        view.layers.record(row.parent?)
+    })
+    .find(|row| row.id.kind().is_audio())
+    .or_else(|| {
+        view.layers
+            .records()
+            .iter()
+            .find(|row| row.id.kind() == LayerKind::Audio)
+    })
+    .map(|row| row.id);
+    let trigger = Button::new("analysis")
+        .ghost()
+        .small()
+        .icon(IconName::AudioLines)
+        .label("Analysis")
+        .dropdown_caret(true)
+        .disabled(
+            audio.is_none() || view.import.loading || view.sources.original_source().is_none(),
+        );
+    processor_selector(
+        view,
+        "analysis-menu",
+        trigger,
+        cx,
+        move |owner, popup, cx| {
+            use LayerKind::*;
+            let view = owner.read(cx);
+            let mut menu = div().w(px(210.0)).flex().flex_col();
+            if let Some(audio) = audio {
+                for (parent, kinds) in [
+                    (
+                        selected,
+                        &[Events, Changes, Regions, Density, BeatFilter, RegionFilter][..],
+                    ),
+                    (
+                        audio,
+                        &[
+                            Beats,
+                            Downbeats,
+                            Sections,
+                            Energy,
+                            OnsetStrength,
+                            FrequencyBalance,
+                        ][..],
+                    ),
+                ] {
+                    let mut first = true;
+                    for &kind in kinds
+                        .iter()
+                        .filter(|&&kind| view.can_add_child(kind, parent))
+                    {
+                        if first {
+                            menu = menu.child(heading(view.layers.name(parent)).truncate());
+                            first = false;
+                        }
+                        menu = menu.child(choice_button(
+                            format!("analysis-{}", kind.key()),
+                            kind.title(),
+                            owner,
+                            popup,
+                            move |v, w, cx| {
+                                v.open_analysis(parent, kind, w, cx);
+                            },
+                        ));
+                    }
+                }
+            }
+            menu
+        },
+    )
+}
+
+impl Workspace {
+    fn open_analysis(
+        &mut self,
+        parent: LayerId,
+        kind: LayerKind,
+        window: &mut gpui_kit::Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.prepare_layer_interaction(window, cx) {
+            return;
+        }
+        self.inspector_open = true;
+        let existing = self
+            .layers
+            .records()
+            .iter()
+            .find(|r| r.parent == Some(parent) && r.id.kind() == kind)
+            .map(|r| r.id);
+        if let Some(id) = existing {
+            self.layers.reveal(id);
+            self.history.reveal_layer(id);
+            self.select_layer(id, window, cx);
+        } else {
+            let _ = self.add_child_layer(kind, parent, window, cx);
+        }
+    }
+}
+
 pub fn menu(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
     let owner = cx.entity();
     let contents = owner.clone();
@@ -117,30 +238,15 @@ pub fn menu(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
                 .compact()
                 .h(px(24.0))
                 .icon(IconName::Plus)
-                .accessibility_label("Add or manage layers"),
+                .accessibility_label("Add layer"),
         )
         .content(move |_, _, cx| {
-            let selected = contents.read(cx).layers.selected;
-            let exists = contents
-                .read(cx)
-                .layers
-                .records()
-                .iter()
-                .any(|l| l.id == selected);
             let state = cx.entity();
             div()
-                .w(px(225.0))
+                .w(px(186.0))
                 .flex()
                 .flex_col()
-                .gap(px(2.0))
-                .child(
-                    div()
-                        .px(px(8.0))
-                        .py(px(4.0))
-                        .text_size(px(11.0))
-                        .text_color(rgb(0x9c9ca3))
-                        .child("ADD LAYER"),
-                )
+                .child(heading("Add layer"))
                 .children(
                     LayerKind::ALL
                         .into_iter()
@@ -163,44 +269,55 @@ pub fn menu(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
                             )
                         }),
                 )
-                .child(
-                    div()
-                        .px(px(8.0))
-                        .py(px(4.0))
-                        .text_size(px(11.0))
-                        .text_color(rgb(0x9c9ca3))
-                        .child(contents.read(cx).layers.name(selected)),
-                )
-                .child(activate_choice(
-                    Button::new("duplicate-layer")
-                        .ghost()
-                        .small()
-                        .label("Duplicate selected layer")
-                        .disabled(!exists),
+        })
+}
+
+pub fn manage(view: &Workspace, id: LayerId, cx: &Context<Workspace>) -> Popover {
+    let owner = cx.entity();
+    let contents = owner.clone();
+    Popover::new(format!("layer-options-{}", id.key()))
+        .trigger_style(gpui_kit::StyleRefinement::default().h_full())
+        .open(view.menus.root == Some(Menu::Manage(id)))
+        .on_open_change(move |open, _, cx| {
+            owner.update(cx, |v, cx| {
+                v.menus.set(Menu::Manage(id), *open);
+                cx.notify();
+            })
+        })
+        .trigger(
+            crate::app::presentation::layer_action(format!("manage-layer-{}", id.key()))
+                .icon(IconName::Ellipsis)
+                .accessibility_label(format!("Manage {}", view.layers.name(id)))
+                .tooltip("Layer options"),
+        )
+        .content(move |_, _, cx| {
+            let state = cx.entity();
+            let layers = &contents.read(cx).layers;
+            let current_color = layers.record(id).map(|l| l.header.color);
+            div()
+                .w(px(186.0))
+                .flex()
+                .flex_col()
+                .child(heading(layers.name(id)).truncate())
+                .child(choice_button(
+                    "duplicate-layer",
+                    "Duplicate",
                     &contents,
                     &state,
-                    move |v, window, cx| {
-                        v.duplicate_layer(selected, window, cx);
+                    move |v, w, cx| {
+                        v.duplicate_layer(id, w, cx);
                     },
                 ))
-                .child(activate_choice(
-                    Button::new("remove-layer")
-                        .ghost()
-                        .small()
-                        .label("Remove selected layer")
-                        .disabled(!exists),
+                .child(choice_button(
+                    "remove-layer",
+                    "Remove",
                     &contents,
                     &state,
-                    move |v, window, cx| v.request_remove_layer(selected, window, cx),
+                    move |v, w, cx| {
+                        v.request_remove_layer(id, w, cx);
+                    },
                 ))
-                .child(
-                    div()
-                        .px(px(8.0))
-                        .pt(px(4.0))
-                        .text_size(px(11.0))
-                        .text_color(rgb(0x9c9ca3))
-                        .child("LAYER COLOR"),
-                )
+                .child(heading("Layer color"))
                 .child(
                     div().flex().gap(px(3.0)).children(
                         crate::annotations::cues::CueColor::ALL
@@ -209,25 +326,23 @@ pub fn menu(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
                                 let owner = contents.clone();
                                 let activate = move |cx: &mut gpui_kit::App| {
                                     owner.update(cx, |v, cx| {
-                                        v.layers.set_color(selected, color.rgb());
+                                        v.layers.set_color(id, color.rgb());
                                         v.history_changed(cx);
                                     });
                                 };
                                 let confirm = activate.clone();
-                                Button::new(format!("layer-color-{}", color.name()))
-                                    .ghost()
-                                    .small()
-                                    .compact()
-                                    .disabled(!exists)
-                                    .accessibility_label(format!("{} layer color", color.name()))
-                                    .child(div().size(px(18.0)).rounded_full().bg(rgb(color.rgb())))
-                                    .on_action(
-                                        move |_: &gpui_kit::base::actions::Confirm, _, cx| {
-                                            confirm(cx);
-                                            cx.stop_propagation();
-                                        },
-                                    )
-                                    .on_click(move |_, _, cx| activate(cx))
+                                crate::annotations::cues::inspector::color_button(
+                                    format!("layer-color-{}", color.name()),
+                                    color,
+                                    current_color == Some(color.rgb()),
+                                )
+                                .size(px(26.0))
+                                .accessibility_label(format!("{} layer color", color.name()))
+                                .on_action(move |_: &gpui_kit::base::actions::Confirm, _, cx| {
+                                    confirm(cx);
+                                    cx.stop_propagation();
+                                })
+                                .on_click(move |_, _, cx| activate(cx))
                             }),
                     ),
                 )
@@ -263,34 +378,34 @@ pub fn child_menu(view: &Workspace, row: Row, cx: &mut Context<Workspace>) -> im
         )
         .content(move |_, _, cx| {
             let state = cx.entity();
-            div()
-                .w(px(235.0))
-                .flex()
-                .flex_col()
-                .gap(px(2.0))
-                .child(
-                    div()
-                        .px(px(8.0))
-                        .py(px(4.0))
-                        .text_size(px(11.0))
-                        .text_color(rgb(0x9c9ca3))
-                        .child(format!("INSIDE {}", contents.read(cx).layers.name(parent))),
-                )
-                .children(
-                    LayerKind::ALL
-                        .into_iter()
-                        .filter(|kind| contents.read(cx).can_add_child(*kind, parent))
-                        .map(|kind| {
-                            choice_button(
-                                format!("add-child-{}", kind.key()),
-                                kind.title(),
-                                &contents,
-                                &state,
-                                move |v, w, cx| {
-                                    let _ = v.add_child_layer(kind, parent, w, cx);
-                                },
-                            )
-                        }),
-                )
+            let view = contents.read(cx);
+            let mut menu = div().w(px(218.0)).flex().flex_col();
+            let mut group = None;
+            let mut kinds = LayerKind::ALL;
+            kinds.sort_by_key(|kind| *kind == LayerKind::Annotations);
+            for kind in kinds.into_iter().filter(|k| view.can_add_child(*k, parent)) {
+                let title = if kind.is_audio() {
+                    "Audio"
+                } else if kind == LayerKind::Annotations {
+                    "Cues"
+                } else {
+                    "Analysis"
+                };
+                if group != Some(title) {
+                    menu = menu.child(heading(title));
+                    group = Some(title);
+                }
+                menu = menu.child(choice_button(
+                    format!("add-child-{}", kind.key()),
+                    kind.title(),
+                    &contents,
+                    &state,
+                    move |v, w, cx| {
+                        v.inspector_open = true;
+                        let _ = v.add_child_layer(kind, parent, w, cx);
+                    },
+                ));
+            }
+            menu
         })
 }

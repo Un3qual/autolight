@@ -2,14 +2,111 @@ use super::*;
 use crate::layers::LayerId;
 
 #[gpui_kit::test]
+fn explicit_analysis_reruns_the_active_draft_and_preserves_inactive_controls(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, _) = setup(cx);
+    prepare(&view, cx);
+    let id = LayerId::Events;
+    let draft = view.update(cx, |v, cx| {
+        v.layers.detector_mut(id).unwrap().prominence = 37.0;
+        let draft = *v.layers.detector(id).unwrap();
+        v.analyze_events_for(id, cx);
+        draft
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.layers.detector(id), Some(&draft));
+        assert_eq!(v.layers.events_result(&id).unwrap().run, 2);
+    });
+}
+
+#[gpui_kit::test]
+fn explicit_events_require_a_ready_parent_and_a_compatible_draft(cx: &mut TestAppContext) {
+    let (view, cx, _) = setup(cx);
+    let id = LayerId::Events;
+    view.update(cx, |v, cx| {
+        let generation = v.job(id).unwrap().queue().generation;
+        assert_eq!(
+            v.submit_events(id, cx).unwrap_err(),
+            "Analyze the parent Onset Strength layer first"
+        );
+        assert_eq!(v.job(id).unwrap().queue().generation, generation);
+    });
+    prepare(&view, cx);
+    view.update(cx, |v, cx| {
+        let generation = v.job(id).unwrap().queue().generation;
+        let published = v.layers.events_result(&id).unwrap().output.clone().unwrap();
+        v.layers.edit_settings(id, |draft| {
+            let crate::document::settings::Settings::Detector(c) = draft else {
+                panic!()
+            };
+            c.detector = crate::processing::event_detection::DetectorKind::Changes;
+        });
+        assert_eq!(
+            v.submit_events(id, cx).unwrap_err(),
+            "Detector is incompatible with this layer"
+        );
+        assert_eq!(v.job(id).unwrap().queue().generation, generation);
+        assert!(Arc::ptr_eq(
+            &published,
+            v.layers
+                .events_result(&id)
+                .unwrap()
+                .output
+                .as_ref()
+                .unwrap()
+        ));
+    });
+}
+
+#[gpui_kit::test]
+fn all_zero_band_weights_supersede_pending_energy_edits(cx: &mut TestAppContext) {
+    let (view, cx, _) = setup(cx);
+    let id = LayerId::Energy;
+    let previous = view.update(cx, |v, cx| {
+        crate::tests::support::install_energy_steps(v);
+        let previous = v.layers.energy_result(&id).unwrap().output.clone().unwrap();
+        let config = v.layers.energy_mut(id).unwrap();
+        config.method = methods::Method::Multiband;
+        config.band = methods::Band::Weighted;
+        v.set_numeric_value(id, "weight-low", 0.0, cx);
+        v.set_numeric_value(id, "weight-mid", 0.0, cx);
+        v.queue_live_update(id, false, cx).unwrap();
+        assert!(v.job(id).unwrap().queue().pending.is_some());
+
+        v.set_numeric_value(id, "weight-high", 0.0, cx);
+        assert!(v.queue_live_update(id, true, cx).is_err());
+        let queue = v.job(id).unwrap().queue();
+        assert!(matches!(queue.intent, Some(Intent::Invalid)));
+        assert!(queue.pending.is_none());
+        previous
+    });
+    cx.executor().advance_clock(Duration::from_millis(150));
+    cx.run_until_parked();
+    view.read_with(cx, |v, _| {
+        assert!(Arc::ptr_eq(
+            &previous,
+            v.layers
+                .energy_result(&id)
+                .unwrap()
+                .output
+                .as_ref()
+                .unwrap()
+        ));
+        assert!(!v.live_running(id));
+    });
+}
+
+#[gpui_kit::test]
 fn live_settings_instance_routing(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
     let parent = prepare(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     let (duplicate, before) = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             let duplicate = v.duplicate_layer(LayerId::Events, w, cx).unwrap();
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             change(v, LayerId::Events, 30.0, true, w, cx);
             (duplicate, (v.playback.desired().revision, v.viewport))
         })
@@ -41,7 +138,7 @@ fn live_settings_instance_routing(cx: &mut TestAppContext) {
         );
         assert_eq!(v.layers.events_result(&LayerId::Events).unwrap().run, 1);
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         let output = v
@@ -101,7 +198,7 @@ fn live_settings_parameter_effects_and_cached_features(cx: &mut TestAppContext) 
             .output
             .as_ref()
             .unwrap();
-        (o.features().clone(), o.curve.values().to_vec())
+        (o.features().unwrap().clone(), o.curve.values().to_vec())
     });
     cx.update(|_w, cx| {
         view.update(cx, |v, cx| {
@@ -121,9 +218,9 @@ fn live_settings_parameter_effects_and_cached_features(cx: &mut TestAppContext) 
             .output
             .as_ref()
             .unwrap();
-        assert!(Arc::ptr_eq(&features, o.features()));
+        assert!(Arc::ptr_eq(&features, o.features().unwrap()));
         assert_ne!(o.curve.values(), before);
-        assert_eq!(o.config().release_seconds, 3.0);
+        assert_eq!(o.energy().unwrap().config.release_seconds, 3.0);
     });
     let last = view.read_with(cx, |v, _| {
         v.layers
@@ -168,8 +265,8 @@ fn live_settings_parameter_effects_and_cached_features(cx: &mut TestAppContext) 
             .output
             .as_ref()
             .unwrap();
-        assert_eq!(o.config().band_weights, [1.0, 0.0, 0.0]);
-        assert!(Arc::ptr_eq(&features, o.features()));
+        assert_eq!(o.energy().unwrap().config.band_weights, [1.0, 0.0, 0.0]);
+        assert!(Arc::ptr_eq(&features, o.features().unwrap()));
     });
 }
 
@@ -231,7 +328,7 @@ fn live_settings_new_onsets_derive_from_current_parent(cx: &mut TestAppContext) 
 #[gpui_kit::test]
 fn live_settings_initial_onsets_analysis_keeps_latest_settings(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             v.sources
@@ -242,7 +339,7 @@ fn live_settings_initial_onsets_analysis_keeps_latest_settings(cx: &mut TestAppC
                 Arc::new(Strength::new(vec![0.0; 2000], 0.05, 100.0).unwrap()),
             );
             v.select_layer(LayerId::Events, w, cx);
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             v.analyze_selected_events(cx);
         })
     });
@@ -253,7 +350,7 @@ fn live_settings_initial_onsets_analysis_keeps_latest_settings(cx: &mut TestAppC
             change(v, LayerId::Events, 90.0, true, w, cx);
         })
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert_eq!(

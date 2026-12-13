@@ -4,11 +4,14 @@ use crate::{
 };
 
 impl Queries<'_> {
-    pub fn can_add_child(&self, kind: crate::layers::LayerKind, parent: LayerId) -> bool {
-        self.layers.binding(parent).is_some()
+    pub fn can_add_child(&self, kind: LayerKind, parent: LayerId) -> bool {
+        self.layers.record(parent).is_some()
             && kind.accepts_parent(Some(parent.kind()))
-            && (!(kind.is_event_filter() || kind == crate::layers::LayerKind::Density)
-                || self.event_parent_supported(parent))
+            && self.supports_child_input(kind, parent)
+    }
+    fn supports_child_input(&self, kind: LayerKind, parent: LayerId) -> bool {
+        !(kind.is_event_filter() || kind == LayerKind::Density)
+            || self.event_parent_supported(parent)
     }
     pub fn validate_layer_move(&self, id: LayerId, at: Placement) -> Result<(), String> {
         self.layers.validate_move(id, at)?;
@@ -36,7 +39,7 @@ impl Queries<'_> {
         }
         if at
             .parent
-            .is_some_and(|parent| !self.can_add_child(id.kind(), parent))
+            .is_some_and(|parent| !self.supports_child_input(id.kind(), parent))
         {
             return Err("Choose a compatible parent for this layer".into());
         }

@@ -11,28 +11,11 @@ pub(crate) fn region_controls(
     cx: &mut Context<Workspace>,
 ) -> impl IntoElement {
     let id = view.layers.selected;
-    let _editor = view.numeric_controls_for(id).expect("Filter editor exists");
     let label = match view.layers.detector(id).unwrap().region_source {
         Some(source) if view.layers.binding(source).is_some() => view.layers.name(source),
         Some(_) => "Regions removed".into(),
         None => "Choose Regions".into(),
     };
-    let choices: Vec<_> = view
-        .layers
-        .records()
-        .iter()
-        .filter(|l| view.region_source_allowed(id, l.id))
-        .map(|l| {
-            let mut path = Vec::new();
-            let mut current = Some(l.id);
-            while let Some(id) = current {
-                path.push(view.layers.name(id));
-                current = view.layers.binding(id).and_then(|b| b.parent);
-            }
-            path.reverse();
-            (l.id, view.layers.name(l.id), path.join(" / "))
-        })
-        .collect();
     div()
         .flex()
         .flex_wrap()
@@ -47,11 +30,32 @@ pub(crate) fn region_controls(
                 .small()
                 .max_w(px(280.0))
                 .tooltip(label.clone())
-                .label(label.clone())
+                .label(label)
                 .dropdown_caret(true)
                 .disabled(disabled),
             cx,
-            move |menu_owner, state| {
+            move |menu_owner, state, cx| {
+                let view = menu_owner.read(cx);
+                #[cfg(test)]
+                {
+                    view.perf.borrow_mut().region_choice_builds += 1;
+                }
+                let choices = view
+                    .layers
+                    .records()
+                    .iter()
+                    .filter(|l| view.region_source_allowed(id, l.id))
+                    .map(|l| {
+                        let mut path = Vec::new();
+                        let mut current = Some(l.id);
+                        while let Some(id) = current {
+                            path.push(view.layers.name(id));
+                            current = view.layers.binding(id).and_then(|b| b.parent);
+                        }
+                        path.reverse();
+                        (l.id, view.layers.name(l.id), path.join(" / "))
+                    });
+
                 div()
                     .id("region-filter-sources")
                     .max_w(px(360.0))
@@ -66,16 +70,15 @@ pub(crate) fn region_controls(
                         state,
                         move |v, _, cx| v.set_region_filter_source(id, None, cx),
                     ))
-                    .children(choices.iter().map(|(source, name, path)| {
-                        let source = *source;
+                    .children(choices.map(|(source, name, path)| {
                         crate::layers::menu::choice_button(
                             format!("region-filter-source-{}", source.key()),
-                            name.clone(),
+                            name,
                             menu_owner,
                             state,
                             move |v, _, cx| v.set_region_filter_source(id, Some(source), cx),
                         )
-                        .tooltip(path.clone())
+                        .tooltip(path)
                     }))
             },
         ))
@@ -280,15 +283,7 @@ pub(crate) fn detector_selector(
     cx: &Context<Workspace>,
 ) -> AnyElement {
     let mut config = *v.layers.detector(v.layers.selected).unwrap();
-    choice(Selector::EventDetector, &mut config.detector)
-        .max_options(
-            if v.detector_supported(v.layers.selected, DetectorKind::AdaptivePeaks) {
-                3
-            } else {
-                2
-            },
-        )
-        .view(v, disabled, cx)
+    choice(Selector::EventDetector, &mut config.detector).view(v, disabled, cx)
 }
 pub(crate) fn region_filter_mode(
     v: &Workspace,

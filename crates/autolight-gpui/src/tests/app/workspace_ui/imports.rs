@@ -28,7 +28,6 @@ fn successful_replacement_cannot_keep_an_old_detection(cx: &mut gpui_kit::TestAp
                     error_ms: 10.0,
                 }),
             }),
-            f64::INFINITY,
         );
         assert!(v.grid_analysis().unwrap().estimate.is_none());
     });
@@ -416,6 +415,7 @@ fn import_replacement_preserves_audio_on_failure_and_stops_on_success(cx: &mut T
 #[gpui_kit::test]
 fn import_error_keeps_chrome_and_transport_in_place(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
+    let top = view.read_with(cx, |v, _| v.timeline_bounds.origin.y);
     let before = cx.update(|window, _| window.find("import").bounds());
     view.update(cx, |view, cx| {
         view.import.error = Some("Cannot read WAV".into());
@@ -427,7 +427,7 @@ fn import_error_keeps_chrome_and_transport_in_place(cx: &mut TestAppContext) {
         assert!(window.find("import").visible());
         assert!(window.find("play").visible());
     });
-    assert!(view.read_with(cx, |v, _| v.timeline_bounds.origin.y) >= px(114.0));
+    assert_eq!(view.read_with(cx, |v, _| v.timeline_bounds.origin.y), top);
 }
 
 #[gpui_kit::test]

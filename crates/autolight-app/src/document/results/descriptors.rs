@@ -1,9 +1,5 @@
-use crate::document::{
-    provenance::{audio::AudioInputProvenance, events::EventSnapshot},
-    settings::descriptors::Settings,
-};
-use autolight_analysis::energy_detection::methods;
-use std::sync::{Arc, atomic::AtomicBool};
+use crate::document::provenance::events::EventSnapshot;
+use std::sync::Arc;
 /// Frozen metadata for the complete event series used by an aggregate curve.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct EventSeriesInput {
@@ -59,51 +55,3 @@ impl EventSeriesInput {
         }
     }
 }
-#[derive(Clone)]
-pub enum Basis {
-    Strength,
-    Density(Box<EventSnapshot>),
-    Audio(Arc<methods::Profile>),
-}
-impl Basis {
-    pub fn equivalent(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Density(a), Self::Density(b)) => a.equivalent(b),
-            (Self::Audio(a), Self::Audio(b)) => Arc::ptr_eq(a, b),
-            _ => false,
-        }
-    }
-    pub fn derive(
-        &self,
-        settings: Settings,
-        audio_input: AudioInputProvenance,
-        duration: f64,
-        cancel: &AtomicBool,
-    ) -> Result<Analysis, String> {
-        let curve = match (self, settings) {
-            (Self::Density(s), Settings::Density(c)) => {
-                autolight_analysis::signal_descriptors::density(
-                    s.parent.events.times(),
-                    duration,
-                    c,
-                    cancel,
-                )?
-            }
-            (Self::Audio(p), Settings::Balance(c)) => p.balance(c, cancel)?,
-            _ => return Err("Incompatible signal settings".into()),
-        };
-        Ok(Analysis {
-            producer: crate::document::provenance::curves::CurveProducerSettings::Descriptor {
-                settings,
-                events: match self {
-                    Self::Density(snapshot) => Some(Arc::new(EventSeriesInput::new(snapshot))),
-                    Self::Audio(_) | Self::Strength => None,
-                },
-            },
-            basis: self.clone(),
-            audio_input: Some(audio_input),
-            curve: Arc::new(curve),
-        })
-    }
-}
-pub use crate::document::results::curves::CurveAnalysis as Analysis;

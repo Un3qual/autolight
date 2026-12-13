@@ -18,7 +18,7 @@ autolight-analysis = { path = "../autolight-analysis" }
 autolight-models = { path = "../autolight-models" }
 futures.workspace = true
 serde = { workspace = true, features = ["rc"] }
-serde_json.workspace = true
 
 [dev-dependencies]
+serde_json.workspace = true
 autolight-audio = { path = "../autolight-audio", features = ["test-support"] }

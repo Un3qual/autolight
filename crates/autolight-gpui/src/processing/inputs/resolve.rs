@@ -1,7 +1,7 @@
 use crate::processing::inputs::Queries;
 use crate::{
     app::workspace::Workspace,
-    layers::{InputBinding, LayerId, LayerKind},
+    layers::{InputBinding, LayerId},
     processing::inputs::audio::{AudioInput, InputSnapshot, SourceSnapshot},
 };
 
@@ -48,7 +48,8 @@ impl Workspace {
             .and_then(|j| j.origin().cloned())
             .or_else(|| self.computation_origin(id).ok());
         let output = self.sources.publish(id, input, source, metadata)?;
-        if let Some(node) = self.layers.computation_mut(id) {
+        if let Some(record) = self.layers.test_record_mut(id) {
+            let node = Arc::make_mut(&mut record.computation);
             if let crate::document::results::ResultData::Audio(audio) = &mut node.data {
                 audio.completed.output = Some(output.clone());
             }
@@ -67,8 +68,8 @@ impl Workspace {
     pub(crate) fn audio_source_ref(&self, id: LayerId) -> Option<&Arc<SourceSnapshot>> {
         self.input_queries().audio_source_ref(id)
     }
-    pub fn input_path(&self, id: LayerId) -> String {
-        let mut path = Vec::new();
+    pub fn layer_path(&self, id: LayerId) -> String {
+        let mut path = vec![self.layers.name(id)];
         let mut parent = self.layers.binding(id).and_then(|b| b.parent);
         while let Some(id) = parent {
             path.push(self.layers.name(id));
@@ -86,15 +87,6 @@ impl Workspace {
     ) -> Result<(InputBinding, &Arc<SourceSnapshot>), String> {
         self.input_queries().analysis_source_ref(id)
     }
-    pub(crate) fn audio_from_parent_ref(
-        &self,
-        parent: Option<LayerId>,
-    ) -> Result<&Arc<SourceSnapshot>, String> {
-        self.input_queries().audio_from_parent_ref(parent)
-    }
-    pub fn input_is_current(&self, id: LayerId, input: &InputSnapshot) -> bool {
-        self.input_queries().input_is_current(id, input)
-    }
 }
 impl Workspace {
     #[cfg(test)]
@@ -107,10 +99,6 @@ impl Workspace {
     pub fn input_stale(&self, layer: LayerId) -> bool {
         self.input_queries().input_stale(layer)
     }
-    #[cfg(test)]
-    pub fn cached_input_matches(&self, layer: LayerId, snapshot: &InputSnapshot) -> bool {
-        self.input_queries().cached_input_matches(layer, snapshot)
-    }
     pub(crate) fn input_feedback(
         &self,
         layer: LayerId,
@@ -120,14 +108,7 @@ impl Workspace {
         if processing {
             return None;
         }
-        let event_error = if layer.kind() == LayerKind::Density {
-            self.layers
-                .binding(layer)
-                .and_then(|b| self.event_parent(b).err())
-        } else {
-            None
-        };
-        event_error.or(input_error).or_else(|| {
+        input_error.or_else(|| {
             self.input_stale(layer)
                 .then(|| "Input changed — reanalyze".into())
         })

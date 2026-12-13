@@ -108,9 +108,10 @@ impl Workspace {
                         ))
                     );
                 }
-                let outcome = view.complete_analysis(completion, result, |v, id| {
-                    v.analysis_result_mut(&id).map(|s| &mut s.completed)
-                });
+                let outcome = view.complete_analysis(
+                    completion,
+                    result.map(crate::processing::jobs::Output::Beats),
+                );
                 if outcome == crate::processing::jobs::Outcome::Discarded {
                     return outcome;
                 }

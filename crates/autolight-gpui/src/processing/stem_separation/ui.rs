@@ -8,62 +8,58 @@ use gpui_kit::{
     },
 };
 
-pub(crate) fn selector(
-    view: &Workspace,
-    model: bool,
-    cx: &mut Context<Workspace>,
-) -> impl IntoElement {
+fn button(view: &Workspace, key: &'static str, label: &'static str) -> Button {
+    Button::new(format!("{key}-button"))
+        .secondary()
+        .small()
+        .label(label)
+        .dropdown_caret(true)
+        .disabled(view.import.loading)
+}
+
+pub(crate) fn model_selector(view: &Workspace, cx: &Context<Workspace>) -> impl IntoElement {
     let id = view.layers.selected;
-    let settings = view.layers.stem(id).unwrap();
-    let key = if model { "stem-model" } else { "stem-output" };
-    let label = if model {
-        settings.model.name()
-    } else {
-        settings
-            .model
-            .outputs()
-            .iter()
-            .find(|s| s.id == settings.stem)
-            .map_or("Select stem", |s| s.name)
-    };
-    let choices: Vec<_> = if model {
-        Model::ALL
-            .iter()
-            .map(|m| (m.id().to_owned(), m.name().to_owned()))
-            .collect()
-    } else {
-        settings
-            .model
-            .outputs()
-            .iter()
-            .map(|s| (s.id.to_owned(), s.name.to_owned()))
-            .collect()
-    };
+    let model = view.layers.stem(id).unwrap().model;
     crate::layers::menu::choices(
         view,
-        key,
-        Button::new(format!("{key}-button"))
-            .secondary()
-            .small()
-            .label(label)
-            .dropdown_caret(true)
-            .disabled(view.import.loading),
+        "stem-model",
+        button(view, "stem-model", model.name()),
         None,
-        choices
+        Model::ALL
             .into_iter()
-            .map(move |(value, label)| (format!("{key}-{value}"), label.into(), value)),
+            .map(|m| (format!("stem-model-{}", m.id()), m.name().into(), m)),
         cx,
-        move |v, value, _, cx| {
-            let Some(state) = v.layers.stem(id) else {
-                return;
-            };
-            let mut settings = state.clone();
-            if model {
-                settings.model = Model::ALL.into_iter().find(|m| m.id() == value).unwrap();
-            } else {
-                settings.stem = value;
+        move |v, model, _, cx| {
+            if let Some(mut settings) = v.layers.stem(id).cloned() {
+                settings.model = model;
+                v.set_stem_settings(id, settings, cx);
             }
-            v.set_stem_settings(id, settings, cx);
+        },
+    )
+}
+
+pub(crate) fn output_selector(view: &Workspace, cx: &Context<Workspace>) -> impl IntoElement {
+    let id = view.layers.selected;
+    let settings = view.layers.stem(id).unwrap();
+    let outputs = settings.model.outputs();
+    let label = outputs
+        .iter()
+        .find(|s| s.id == settings.stem)
+        .map_or("Select stem", |s| s.name);
+    crate::layers::menu::choices(
+        view,
+        "stem-output",
+        button(view, "stem-output", label),
+        None,
+        outputs
+            .iter()
+            .map(|s| (format!("stem-output-{}", s.id), s.name.into(), s.id)),
+        cx,
+        move |v, stem, _, cx| {
+            if let Some(mut settings) = v.layers.stem(id).cloned() {
+                settings.stem = stem.to_owned();
+                v.set_stem_settings(id, settings, cx);
+            }
         },
     )
 }

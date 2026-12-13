@@ -2,7 +2,7 @@ use crate::{
     app::workspace::Workspace,
     layers::{LayerId, LayerKind},
     processing::event_detection::{EventSource, RegionFilterMode, RegionMode},
-    tests::support::{Gate, Wait, install_region_steps, install_strength_scene, setup},
+    tests::support::{gate_pair, install_region_steps, install_strength_scene, setup},
 };
 use autolight_analysis::signal_curve::SignalCurve;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
@@ -56,7 +56,7 @@ fn times(v: &Workspace, id: LayerId) -> Vec<f32> {
                 )
             )
         });
-    assert!(v.input_queries().event_output_is_current(id, output));
+    assert!(v.computation_current(id));
     output.events.times().to_vec()
 }
 
@@ -180,9 +180,9 @@ fn region_filter_state_source_switch_rejects_pending_and_empty_ready_is_valid(
         })
     });
     cx.run_until_parked();
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     view.update(cx, |v, cx| {
-        v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+        v.jobs.gate = Some(wait);
         v.set_region_filter_mode(filter, RegionFilterMode::Outside, cx);
     });
     cx.run_until_parked();
@@ -190,7 +190,7 @@ fn region_filter_state_source_switch_rejects_pending_and_empty_ready_is_valid(
         v.set_region_filter_source(filter, Some(empty), cx);
         v.set_region_filter_mode(filter, RegionFilterMode::Inside, cx);
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| assert!(times(v, filter).is_empty()));
     view.update(cx, |v, cx| {
@@ -267,9 +267,9 @@ fn region_filter_state_region_ancestor_invalidation_clears_external_dependents(
 ) {
     let (view, cx, _) = setup(cx);
     let (_, regions, filter) = fixture(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     view.update(cx, |v, cx| {
-        v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+        v.jobs.gate = Some(wait);
         v.set_region_filter_mode(filter, RegionFilterMode::Outside, cx);
     });
     cx.run_until_parked();
@@ -278,7 +278,7 @@ fn region_filter_state_region_ancestor_invalidation_clears_external_dependents(
         assert!(v.layers.events_result(&filter).unwrap().output.is_none());
         assert!(v.region_snapshot(filter).is_err());
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert!(v.layers.events_result(&filter).unwrap().output.is_none())
@@ -458,6 +458,9 @@ fn region_filter_state_controls_select_named_regions_and_mode(cx: &mut TestAppCo
             v.select_layer(filter, w, cx);
         });
         w.render_frame(cx);
+        view.read_with(cx, |v, _| {
+            assert_eq!(v.perf.borrow().region_choice_builds, 0)
+        });
         let source = w.find("region-filter-source-button").bounds();
         let mode = w.find("region-filter-Outside").bounds();
         assert!(source.size.width > gpui_kit::px(40.0));
@@ -471,6 +474,7 @@ fn region_filter_state_controls_select_named_regions_and_mode(cx: &mut TestAppCo
         });
         w.click("region-filter-source-button", cx);
         w.click("region-filter-source-none", cx);
+        view.read_with(cx, |v, _| assert!(v.perf.borrow().region_choice_builds > 0));
     });
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
@@ -491,12 +495,12 @@ fn region_filter_state_controls_select_named_regions_and_mode(cx: &mut TestAppCo
 fn region_filter_state_redo_resumes_first_pending_filter_publication(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
     let (_, regions, filter) = fixture(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             v.set_region_filter_source(filter, None, cx);
             v.record_history(cx);
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             v.set_region_filter_source(filter, Some(regions), cx);
             assert!(v.layers.events_result(&filter).unwrap().output.is_none());
             v.record_history(cx);
@@ -504,7 +508,7 @@ fn region_filter_state_redo_resumes_first_pending_filter_publication(cx: &mut Te
             assert_eq!(v.layers.detector(filter).unwrap().region_source, None);
         })
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
@@ -519,12 +523,12 @@ fn region_filter_state_redo_resumes_first_pending_filter_publication(cx: &mut Te
 fn region_filter_state_redo_resumes_pending_regions_input(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
     let (_, _, filter) = fixture(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     let pending = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             v.set_region_filter_source(filter, None, cx);
             v.record_history(cx);
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             let pending = v
                 .add_child_layer(LayerKind::Regions, LayerId::Energy, w, cx)
                 .unwrap();
@@ -535,7 +539,7 @@ fn region_filter_state_redo_resumes_pending_regions_input(cx: &mut TestAppContex
             pending
         })
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
@@ -544,17 +548,7 @@ fn region_filter_state_redo_resumes_pending_regions_input(cx: &mut TestAppContex
     });
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
-        assert!(
-            v.input_queries().event_output_is_current(
-                pending,
-                v.layers
-                    .events_result(&pending)
-                    .unwrap()
-                    .output
-                    .as_ref()
-                    .unwrap()
-            )
-        );
+        assert!(v.computation_current(pending));
         assert_eq!(times(v, filter), vec![2.5, 9.5]);
     });
 }
@@ -565,10 +559,10 @@ fn region_filter_state_duplicate_branch_with_pending_regions_uses_copied_inputs(
 ) {
     let (view, cx, _) = setup(cx);
     let (_, regions, filter) = fixture(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     let (copied_regions, copied_filter) = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             v.set_region_mode(regions, RegionMode::Below, w, cx);
             assert!(v.layers.events_result(&filter).unwrap().output.is_none());
             let original = v.layers.subtree_ids(LayerId::Audio);
@@ -588,7 +582,7 @@ fn region_filter_state_duplicate_branch_with_pending_regions_uses_copied_inputs(
             copied_regions
         );
     });
-    gate.release();
+    release();
     cx.run_until_parked();
 }
 
@@ -701,13 +695,7 @@ fn region_filter_state_diamond_invalidation_preserves_feedback_and_unrelated_out
             .output
             .clone()
             .unwrap();
-        assert!(
-            v.layers
-                .descriptors_result(&density)
-                .unwrap()
-                .output
-                .is_some()
-        );
+        assert!(v.layers.curve_result(&density).unwrap().output.is_some());
         v.jobs.get_mut(&first).unwrap().message = Some("Secondary input changed".into());
         v.jobs.get_mut(&second).unwrap().message = Some("Old descendant feedback".into());
         v.jobs.get_mut(&density).unwrap().message = Some("Old descendant feedback".into());
@@ -722,13 +710,7 @@ fn region_filter_state_diamond_invalidation_preserves_feedback_and_unrelated_out
                 "{id:?}"
             );
         }
-        assert!(
-            v.layers
-                .descriptors_result(&density)
-                .unwrap()
-                .output
-                .is_none()
-        );
+        assert!(v.layers.curve_result(&density).unwrap().output.is_none());
         assert_eq!(
             v.jobs.get(&first).unwrap().message.as_deref(),
             Some("Secondary input changed")
@@ -757,14 +739,7 @@ fn region_filter_state_diamond_invalidation_preserves_feedback_and_unrelated_out
     view.read_with(cx, |v, _| {
         assert_eq!(times(v, first), vec![2.5, 9.5]);
         assert_eq!(times(v, second), vec![2.5, 9.5]);
-        let output = v
-            .layers
-            .descriptors_result(&density)
-            .unwrap()
-            .output
-            .as_ref()
-            .unwrap();
-        assert!(v.input_queries().descriptor_current(density, output));
+        assert!(v.computation_current(density));
     });
 }
 
@@ -785,13 +760,7 @@ fn invalidate_overlapping_branch(
     view.update(cx, |v, cx| {
         let ids = [events, regions, filter, density];
         let generations = ids.map(|id| v.jobs.generation(id));
-        assert!(
-            v.layers
-                .descriptors_result(&density)
-                .unwrap()
-                .output
-                .is_some()
-        );
+        assert!(v.layers.curve_result(&density).unwrap().output.is_some());
         v.jobs.get_mut(&filter).unwrap().message = Some("Secondary input changed".into());
         v.jobs.get_mut(&density).unwrap().message = Some("Old descendant feedback".into());
         v.invalidate_branch_with_policy(LayerId::Audio, false, policy, cx);
@@ -809,13 +778,7 @@ fn invalidate_overlapping_branch(
             Some("Secondary input changed")
         );
 
-        assert!(
-            v.layers
-                .descriptors_result(&density)
-                .unwrap()
-                .output
-                .is_none()
-        );
+        assert!(v.layers.curve_result(&density).unwrap().output.is_none());
         assert!(v.jobs.get(&density).unwrap().message.is_none());
         assert_eq!(
             v.layers.events_result(&events).unwrap().output.is_some(),
@@ -866,15 +829,7 @@ fn signal_freshness_reuses_retained_metadata_without_snapshot_builds(cx: &mut Te
         v.perf.borrow_mut().signal_snapshot_builds = 0;
         for _ in 0..20 {
             for id in [filter, beat, nested] {
-                let output = v
-                    .layers
-                    .events_result(&id)
-                    .unwrap()
-                    .output
-                    .as_ref()
-                    .unwrap();
                 assert!(v.computation_current(id));
-                assert!(v.input_queries().event_output_is_current(id, output));
                 assert!(!v.input_stale(id));
                 assert!(
                     v.input_feedback(
@@ -885,14 +840,7 @@ fn signal_freshness_reuses_retained_metadata_without_snapshot_builds(cx: &mut Te
                     .is_none()
                 );
             }
-            let output = v
-                .layers
-                .descriptors_result(&density)
-                .unwrap()
-                .output
-                .as_ref()
-                .unwrap();
-            assert!(v.input_queries().descriptor_current(density, output));
+            assert!(v.computation_current(density));
         }
         assert_eq!(
             v.perf.borrow().signal_snapshot_builds,
@@ -903,58 +851,77 @@ fn signal_freshness_reuses_retained_metadata_without_snapshot_builds(cx: &mut Te
 }
 
 #[gpui_kit::test]
-fn signal_freshness_rejects_changed_event_and_region_metadata(cx: &mut TestAppContext) {
-    let (view, cx, _) = setup(cx);
-    let (_, _, filter) = fixture(&view, cx);
-    view.read_with(cx, |v, _| {
-        let source = &v
-            .layers
-            .events_result(&filter)
-            .unwrap()
-            .output
-            .as_ref()
-            .unwrap()
-            .source;
-        let EventSource::RegionFiltered { snapshot, regions } = source else {
-            panic!()
-        };
-        let event_edits: [fn(&mut crate::processing::inputs::events::EventInput); 4] = [
-            |i| i.binding.revision += 1,
-            |i| i.parent_run += 1,
-            |i| i.audio_input.name.push_str("changed"),
-            |i| {
-                Arc::make_mut(&mut i.audio_input.lineage)[0]
-                    .name
-                    .push_str("changed")
-            },
-        ];
-        for edit in event_edits {
-            let mut captured = snapshot.clone();
-            edit(Arc::make_mut(&mut captured.input));
-            assert!(!v.event_snapshot_is_current(filter, &captured));
-        }
-        let mut captured = snapshot.clone();
-        captured.parent = Arc::new((*captured.parent).clone());
-        assert!(!v.event_snapshot_is_current(filter, &captured));
-        let region_edits: [fn(&mut crate::processing::inputs::regions::RegionInput); 3] = [
-            |i| i.binding.revision += 1,
-            |i| i.run += 1,
-            |i| {
-                Arc::make_mut(&mut i.curve)
-                    .audio_input
-                    .name
-                    .push_str("changed")
-            },
-        ];
-        for edit in region_edits {
-            let mut captured = (**regions).clone();
-            edit(Arc::make_mut(&mut captured.input));
-            assert!(!v.region_snapshot_is_current(filter, &captured));
-        }
-        let mut captured = (**regions).clone();
-        captured.output = Arc::new((*captured.output).clone());
-        assert!(!v.region_snapshot_is_current(filter, &captured));
-    });
+fn region_filter_rejects_late_completion_after_same_binding_republication(cx: &mut TestAppContext) {
+    use crate::processing::jobs::{Outcome, Output};
+
+    for secondary in [false, true] {
+        let (view, cx, _) = setup(cx);
+        let (events, regions, filter) = fixture(&view, cx);
+        view.update(cx, |v, _| {
+            let parent = if secondary { regions } else { events };
+            let prior = v
+                .layers
+                .events_result(&parent)
+                .unwrap()
+                .output
+                .clone()
+                .unwrap();
+            let result = v
+                .layers
+                .events_result(&filter)
+                .unwrap()
+                .output
+                .clone()
+                .unwrap();
+            let input = v.analysis_source(filter).unwrap();
+            let token = v.begin_job_for_input(filter, &input).unwrap();
+            assert!(v.job_inputs_current(filter));
+            assert!(v.input_queries().event_output_is_current(parent, &prior));
+            let region_input = v.region_snapshot(filter).unwrap();
+            let EventSource::RegionFiltered { regions, .. } = &result.source else {
+                panic!()
+            };
+            assert!(regions.equivalent(&region_input));
+
+            // Republish identical data without changing either binding or cancelling the child.
+            let audio = v.analysis_source(parent).unwrap();
+            let replacement = v.begin_job_for_input(parent, &audio).unwrap();
+            let completion = v.check_completion(parent, &audio, &replacement).unwrap();
+            assert_eq!(
+                v.complete_analysis(completion, Ok(Output::Events((*prior).clone()))),
+                Outcome::Published
+            );
+            let current = v
+                .layers
+                .events_result(&parent)
+                .unwrap()
+                .output
+                .as_ref()
+                .unwrap();
+            assert!(v.input_queries().event_output_is_current(parent, current));
+            assert!(!v.input_queries().event_output_is_current(parent, &prior));
+            assert_eq!(
+                regions.equivalent(&v.region_snapshot(filter).unwrap()),
+                !secondary
+            );
+
+            let late = v.check_completion(filter, &input, &token).unwrap();
+            assert!(!late.inputs_current());
+            assert_eq!(
+                v.complete_analysis(late, Ok(Output::Events((*result).clone()))),
+                Outcome::Cancelled
+            );
+            assert!(Arc::ptr_eq(
+                &result,
+                v.layers
+                    .events_result(&filter)
+                    .unwrap()
+                    .output
+                    .as_ref()
+                    .unwrap()
+            ));
+        });
+    }
 }
 
 #[gpui_kit::test]
@@ -1010,27 +977,6 @@ fn history_reuses_late_filter_after_restoring_its_later_secondary_input(cx: &mut
             );
         })
     });
-}
-
-impl crate::app::workspace::Workspace {
-    pub(crate) fn event_snapshot_is_current(
-        &self,
-        id: crate::layers::LayerId,
-        captured: &crate::processing::inputs::events::EventSnapshot,
-    ) -> bool {
-        self.layers
-            .binding(id)
-            .and_then(|b| self.event_snapshot(b).ok())
-            .is_some_and(|s| s.equivalent(captured))
-    }
-    pub(crate) fn region_snapshot_is_current(
-        &self,
-        id: crate::layers::LayerId,
-        captured: &crate::processing::inputs::regions::RegionSnapshot,
-    ) -> bool {
-        self.region_snapshot(id)
-            .is_ok_and(|s| s.equivalent(captured))
-    }
 }
 
 #[gpui_kit::test]

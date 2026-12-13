@@ -1,6 +1,5 @@
 //! Playback commands and heard-position monitoring.
 use super::{TogglePlayback, Workspace};
-use crate::layers::LayerKind;
 use autolight_playback::Snapshot;
 use gpui_kit::{Context, Window};
 
@@ -35,24 +34,16 @@ impl Workspace {
         if desired.source.is_none() || audio.source_revision != desired.source_revision {
             return;
         }
-        let latest: Vec<_> = self
-            .layers
-            .records()
-            .iter()
-            .map(|l| {
-                let id = l.id;
-                let time = if id.kind() == LayerKind::Annotations {
-                    self.layers
-                        .cue(id)
-                        .and_then(|c| c.latest_start(audio.seconds))
-                } else {
-                    self.layers.event_data(id).and_then(|(events, _)| {
-                        crate::layers::activity::latest_event(events, audio.seconds)
-                    })
-                };
-                (id, time)
-            })
-            .collect();
+        let latest = self.layers.records().iter().map(|record| {
+            let time = if let Some(cues) = &record.cues {
+                cues.latest_start(audio.seconds)
+            } else {
+                record.event_data().and_then(|(events, _)| {
+                    crate::layers::activity::latest_event(events, audio.seconds)
+                })
+            };
+            (record.id, time)
+        });
         self.layer_activity.update(&desired, &audio, latest);
         if audio.seek_revision == desired.seek_revision && !self.scrubbing {
             self.preview_seconds = audio.seconds;

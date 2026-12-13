@@ -37,7 +37,7 @@ impl Workspace {
         self.history.changed();
         let ids = self.layers.subtree_ids(root);
         let primary = &ids[usize::from(!include_root)..];
-        let secondary = self.region_dependent_roots(primary);
+        let secondary = self.input_queries().region_dependent_roots(primary);
         self.invalidate_inputs(primary, &secondary, true, policy, cx);
     }
 }

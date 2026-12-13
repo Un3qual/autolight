@@ -109,9 +109,10 @@ impl Config {
                 window_seconds: self.window,
                 spacing_seconds: spacing,
             }),
-            DetectorKind::AdaptivePeaks => DetectorSettings::AdaptivePeaks(
-                AdaptivePeakSettings::new(self.sensitivity, spacing)?,
-            ),
+            DetectorKind::AdaptivePeaks => DetectorSettings::AdaptivePeaks(AdaptivePeakSettings {
+                sensitivity: self.sensitivity,
+                spacing_ms: spacing,
+            }),
             DetectorKind::Peaks => DetectorSettings::Peaks(PeakSettings {
                 minimum_height: self.minimum_height,
                 prominence: self.prominence,

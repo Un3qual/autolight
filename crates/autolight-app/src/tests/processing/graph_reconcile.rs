@@ -13,7 +13,7 @@ use crate::{
 
 #[test]
 fn followup_work_borrows_eq_settings_and_only_schedules_supported_dependents() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let eq = layers
         .insert(
             LayerKind::FrequencyFilter,
@@ -70,7 +70,7 @@ fn completion_staging_keeps_queue_drain_before_cached_or_dependent_refresh() {
 #[test]
 fn failed_full_scan_can_refresh_retained_curve_children_only_after_processing_stops() {
     use std::sync::Arc;
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let curve = Arc::new(
         autolight_analysis::signal_curve::SignalCurve::new(vec![0.0, 1.0], 0.5, 1.0).unwrap(),
     );
@@ -100,7 +100,7 @@ fn failed_full_scan_can_refresh_retained_curve_children_only_after_processing_st
 }
 #[test]
 fn hpss_publication_retains_listening_only_for_the_heard_processed_branch() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let harmonic = layers
         .insert(
             LayerKind::Harmonic,

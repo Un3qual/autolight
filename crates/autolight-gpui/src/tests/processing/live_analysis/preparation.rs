@@ -59,7 +59,7 @@ fn peak_and_region_selection_reuse_their_layer_preparation(cx: &mut TestAppConte
                 output.events,
                 crate::processing::event_detection::dsp::detect(
                     &curve,
-                    v.detector_settings(id).unwrap(),
+                    v.layers.detector_settings(id).unwrap(),
                     &AtomicBool::new(false),
                     &crate::processing::job_progress::JobProgress::default()
                 )
@@ -143,10 +143,10 @@ fn cancelled_preparation_cannot_replace_the_completed_cache(cx: &mut TestAppCont
             .clone()
             .unwrap()
     });
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             v.set_event_detector(LayerId::Events, DetectorKind::Peaks, cx);
             v.queue_live_update(LayerId::Events, true, cx).unwrap();
             v.cancel_live_update(LayerId::Events);
@@ -162,7 +162,7 @@ fn cancelled_preparation_cannot_replace_the_completed_cache(cx: &mut TestAppCont
             v.focus.focus(w, cx);
         })
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert!(
@@ -285,7 +285,7 @@ fn changes_reuse_selection_but_rebuild_a_changed_window(cx: &mut TestAppContext)
             output.events,
             crate::processing::event_detection::dsp::detect(
                 output.root_curve().1,
-                v.detector_settings(id).unwrap(),
+                v.layers.detector_settings(id).unwrap(),
                 &AtomicBool::new(false),
                 &crate::processing::job_progress::JobProgress::default()
             )
@@ -387,7 +387,7 @@ fn sibling_detectors_share_complete_preparation_with_independent_selection(
                 .output
                 .as_ref()
                 .unwrap();
-            let settings = v.detector_settings(consumer).unwrap();
+            let settings = v.layers.detector_settings(consumer).unwrap();
             let expected = crate::processing::event_detection::dsp::detect(
                 output.root_curve().1,
                 settings,

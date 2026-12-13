@@ -2,6 +2,7 @@
 //! Local edits notify their entity (directly or through history_changed). Global refresh
 //! bypasses retained view caches and belongs to application-wide rendering changes.
 mod appearance;
+mod chrome;
 mod detail;
 mod import;
 mod keyboard;
@@ -70,6 +71,9 @@ pub struct Workspace {
     pub cue_bounds: Bounds<Pixels>,
     pub timeline_bounds: Bounds<Pixels>,
     pub inspector_bounds: Bounds<Pixels>,
+    pub inspector_open: bool,
+    pub(crate) rail_width: f32,
+    pub(crate) resizing_rail: bool,
     pub perf: Rc<RefCell<Metrics>>,
     pub diagnostics_window: Option<gpui_kit::AnyWindowHandle>,
     pub detail: Rc<RefCell<crate::timeline::waveform::detail::DetailCache>>,
@@ -111,6 +115,15 @@ impl Workspace {
         cx: &mut Context<Self>,
         preferences: crate::app::preferences::Preferences,
     ) -> Self {
+        Self::with_layers(window, cx, preferences, crate::layers::Layers::default())
+    }
+
+    pub(crate) fn with_layers(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        preferences: crate::app::preferences::Preferences,
+        layers: crate::layers::Layers,
+    ) -> Self {
         cx.observe_self(|v, cx| v.reconcile_history(cx)).detach();
         let theme = preferences.load();
         let quit_theme = Rc::new(Cell::new((theme.id, 0)));
@@ -135,6 +148,7 @@ impl Workspace {
         focus.focus(window, cx);
         cx.on_blur(&focus, window, |view, _, cx| {
             view.cancel_grid_drag(cx);
+            view.resizing_rail = false;
             view.cancel_layer_edit();
             view.cancel_event_drag();
             view.finish_scrub();
@@ -144,6 +158,7 @@ impl Workspace {
         .detach();
         cx.on_focus_lost(window, |view, window, cx| {
             view.cancel_grid_drag(cx);
+            view.resizing_rail = false;
             view.cancel_layer_edit();
             view.cancel_event_drag();
             view.finish_scrub();
@@ -157,6 +172,7 @@ impl Workspace {
                 view.stop_eq_band_audition();
                 view.finish_eq_gesture(window, cx);
                 view.cancel_grid_drag(cx);
+                view.resizing_rail = false;
                 view.cancel_layer_edit();
                 view.cancel_event_drag();
                 view.finish_scrub();
@@ -168,6 +184,7 @@ impl Workspace {
         cx.observe_window_bounds(window, |view, _, cx| {
             view.stop_eq_band_audition();
             view.cancel_grid_drag(cx);
+            view.resizing_rail = false;
             view.cancel_layer_edit();
             view.cancel_event_drag();
             view.cancel_cue_gesture();
@@ -236,7 +253,6 @@ impl Workspace {
             })
             .detach();
         }
-        let layers = crate::layers::Layers::default();
         let mut view = Self {
             annotation_browser,
             history: Default::default(),
@@ -279,6 +295,9 @@ impl Workspace {
             cue_bounds: Bounds::default(),
             timeline_bounds: Bounds::default(),
             inspector_bounds: Bounds::default(),
+            inspector_open: true,
+            rail_width: crate::layers::panel::DEFAULT_WIDTH,
+            resizing_rail: false,
             perf: Rc::new(RefCell::new(Metrics::default())),
             diagnostics_window: None,
             detail: Rc::new(RefCell::new(

@@ -24,7 +24,7 @@ fn descriptor_layers_use_compatible_parents_and_independent_settings(cx: &mut Te
             let density = v
                 .add_child_layer(LayerKind::Density, LayerId::Events, w, cx)
                 .unwrap();
-            assert!(v.layers.descriptors_result(&density).is_some());
+            assert!(v.layers.curve_result(&density).is_some());
             assert!(v.layers.descriptor(balance).is_some());
             for kind in [LayerKind::Events, LayerKind::Changes, LayerKind::Regions] {
                 assert!(v.can_add_child(kind, balance));
@@ -34,13 +34,14 @@ fn descriptor_layers_use_compatible_parents_and_independent_settings(cx: &mut Te
     });
 }
 
+use crate::document::results::curves::CurveSource;
 use crate::{
     app::workspace::{RedoCue, UndoCue, Workspace},
     processing::{
         event_detection::{DetectorKind, DetectorSettings},
-        signal_descriptors::{Basis, Settings},
+        signal_descriptors::Settings,
     },
-    tests::support::{Gate, Wait, install_strength_scene},
+    tests::support::{gate_pair, install_strength_scene},
 };
 use autolight_analysis::signal_curve::SignalCurve;
 use gpui_kit::{Entity, VisualTestContext, test::TestWindowExt};
@@ -68,14 +69,8 @@ fn density_fixture(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Laye
     });
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
-        let output = v
-            .layers
-            .descriptors_result(&id)
-            .unwrap()
-            .output
-            .as_ref()
-            .unwrap();
-        assert!(v.input_queries().descriptor_current(id, output));
+        let output = v.layers.curve_result(&id).unwrap().output.as_ref().unwrap();
+        assert!(v.computation_current(id));
         assert!((output.curve.value_at(20.0) - 0.125).abs() < 1e-6);
         assert!((output.curve.value_at(60.0) - 0.25).abs() < 1e-6);
         assert_eq!(output.curve.value_at(90.0), 0.0);
@@ -88,17 +83,14 @@ fn event_snapshot_reuse_requires_same_input_and_parent_output(cx: &mut TestAppCo
     let (view, cx, _) = setup(cx);
     let id = density_fixture(&view, cx);
     view.read_with(cx, |v, _| {
-        let output = v
-            .layers
-            .descriptors_result(&id)
-            .unwrap()
-            .output
-            .as_ref()
-            .unwrap();
-        let Basis::Density(snapshot) = &output.basis else {
+        let output = v.layers.curve_result(&id).unwrap().output.as_ref().unwrap();
+        let CurveSource::Density {
+            events: snapshot, ..
+        } = &output.source
+        else {
             panic!("Expected event-based density");
         };
-        let same = (**snapshot).clone();
+        let same = snapshot.clone();
         assert!(snapshot.equivalent(&same));
         let mut changed_input = same.clone();
         Arc::make_mut(&mut changed_input.input).parent_run += 1;
@@ -136,23 +128,23 @@ fn density_derives_filters_and_refreshes_its_detectors_after_upstream_edits(
     view.read_with(cx, |v, _| {
         for child in [events, changes, regions] {
 
-            assert!(v.input_queries().event_output_is_current(child, v.layers.events_result(&child).unwrap().output.as_ref().unwrap()));
+            assert!(v.computation_current(child));
             assert_eq!(v.layers.events_result(&child).unwrap().output.as_ref().unwrap().root_curve().0.parent, id);
         }
-        let output = v.layers.descriptors_result(&density2)
+        let output = v.layers.curve_result(&density2)
             .unwrap()
 
             .output
             .as_ref()
             .unwrap();
-        let Basis::Density(input) = &output.basis else {
+        let CurveSource::Density {events: input, ..} = &output.source else {
             panic!()
         };
         assert_eq!(input.input.parent, filter);
         let frozen=crate::document::results::descriptors::EventSeriesInput::new(input);
         assert_eq!(frozen.filters.len(),1);
         assert!(matches!(&frozen.filters[0],crate::document::results::descriptors::SeriesFilter::Beat {input,grid} if input.parent==LayerId::Events && *grid==v.grid));
-        assert!(v.input_queries().descriptor_current(density2, output));
+        assert!(v.computation_current(density2));
         assert!(
             !v.layers.events_result(&events)
                 .unwrap()
@@ -169,21 +161,15 @@ fn density_derives_filters_and_refreshes_its_detectors_after_upstream_edits(
         view.update(cx, |v, cx| {
             v.set_numeric_value(LayerId::Events, "minimum_height", 95.0, cx);
             v.queue_live_update(LayerId::Events, true, cx).unwrap();
-            assert!(v.layers.descriptors_result(&id).unwrap().output.is_none());
+            assert!(v.layers.curve_result(&id).unwrap().output.is_none());
             assert!(v.layers.events_result(&events).unwrap().output.is_none());
         })
     });
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         for id in [id, density2] {
-            let output = v
-                .layers
-                .descriptors_result(&id)
-                .unwrap()
-                .output
-                .as_ref()
-                .unwrap();
-            assert!(v.input_queries().descriptor_current(id, output));
+            let output = v.layers.curve_result(&id).unwrap().output.as_ref().unwrap();
+            assert!(v.computation_current(id));
             assert!(output.curve.values().iter().all(|v| *v == 0.0));
         }
         assert!(
@@ -218,12 +204,7 @@ fn balance_scans_audio_then_reuses_features_for_live_band_and_smoothing_controls
     });
     cx.run_until_parked();
     let before = view.read_with(cx, |v, _| {
-        v.layers
-            .descriptors_result(&id)
-            .unwrap()
-            .output
-            .clone()
-            .unwrap()
+        v.layers.curve_result(&id).unwrap().output.clone().unwrap()
     });
     assert!(before.curve.values().iter().any(|v| *v > 0.0));
     cx.update(|w, cx| {
@@ -238,12 +219,13 @@ fn balance_scans_audio_then_reuses_features_for_live_band_and_smoothing_controls
         })
     });
     cx.run_until_parked();
-    view.read_with(cx,|v,_| {
-
-        assert!(before.basis.equivalent(&v.layers.descriptors_result(&id).unwrap().output.as_ref().unwrap().basis));
-        assert!(v.input_queries().descriptor_current(id,v.layers.descriptors_result(&id).unwrap().output.as_ref().unwrap()));
-        assert!(matches!(v.layers.descriptors_result(&id).unwrap().output.as_ref().unwrap().settings(),Settings::Balance(c) if c.band==crate::processing::signal_descriptors::BalanceBand::Treble && c.smoothing_seconds==2.0));
-        assert_ne!(before.curve.values(),v.layers.descriptors_result(&id).unwrap().output.as_ref().unwrap().curve.values());
+    view.read_with(cx, |v, _| {
+        let current = v.layers.curve_result(&id).unwrap().output.as_ref().unwrap();
+        assert!(Arc::ptr_eq(before.features().unwrap(), current.features().unwrap()));
+        assert!(v.input_queries().descriptor_current(id, current));
+        assert!(!v.input_queries().descriptor_current(id, &before));
+        assert!(matches!(&current.source, CurveSource::Balance {config, ..} if config.band == crate::processing::signal_descriptors::BalanceBand::Treble && config.smoothing_seconds == 2.0));
+        assert_ne!(before.curve.values(), current.curve.values());
     });
 }
 
@@ -322,10 +304,10 @@ fn descriptor_history_duplicate_remove_and_typed_provenance_preserve_inputs(
             v.record_history(cx);
             v.remove_layer(copy, w, cx);
             v.record_history(cx);
-            assert!(v.layers.descriptors_result(&copy).is_none());
+            assert!(v.layers.curve_result(&copy).is_none());
             assert!(v.layers.events_result(&child).is_none());
             v.undo_cue(&UndoCue, w, cx);
-            assert!(v.layers.descriptors_result(&copy).is_some());
+            assert!(v.layers.curve_result(&copy).is_some());
             assert!(v.layers.events_result(&child).is_some());
         })
     });
@@ -337,10 +319,10 @@ fn descriptor_history_duplicate_remove_and_typed_provenance_preserve_inputs(
 fn descriptor_pending_work_cannot_publish_after_upstream_change_or_import(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
     let id = density_fixture(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|_w, cx| {
         view.update(cx, |v, cx| {
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             v.set_numeric_value(id, "ceiling", 4.0, cx);
             v.queue_live_update(id, true, cx).unwrap();
             assert!(
@@ -355,10 +337,10 @@ fn descriptor_pending_work_cannot_publish_after_upstream_change_or_import(cx: &m
                 .set_original(9, crate::tests::support::readable_source());
         })
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
-        assert!(v.layers.descriptors_result(&id).unwrap().output.is_none());
+        assert!(v.layers.curve_result(&id).unwrap().output.is_none());
         assert!(v.jobs.get(&id).unwrap().token().is_none());
     });
 }
@@ -391,13 +373,14 @@ fn balance_uses_immediate_nested_audio_and_rejects_a_move_to_different_pcm(
     cx.run_until_parked();
     cx.update(|w,cx|view.update(cx,|v,cx| {
 
-        assert_eq!(v.layers.descriptors_result(&id).unwrap().output.as_ref().unwrap().audio_input.as_ref().unwrap().key,v.audio_source(harmonic).unwrap().key);
-        assert_ne!(v.layers.descriptors_result(&id).unwrap().output.as_ref().unwrap().audio_input.as_ref().unwrap().key,v.audio_source(percussive).unwrap().key);
-        assert!(v.input_queries().descriptor_current(id,v.layers.descriptors_result(&id).unwrap().output.as_ref().unwrap()));
+        assert_eq!(v.layers.curve_result(&id).unwrap().output.as_ref().unwrap().audio_input.as_ref().unwrap().key,v.audio_source(harmonic).unwrap().key);
+        assert_ne!(v.layers.curve_result(&id).unwrap().output.as_ref().unwrap().audio_input.as_ref().unwrap().key,v.audio_source(percussive).unwrap().key);
+        assert!(v.computation_current(id));
         assert!(v.validate_layer_move(id,crate::layers::Placement {parent:Some(LayerId::Audio),before:None}).is_err());
-        let features=v.layers.descriptors_result(&id).unwrap().output.as_ref().unwrap().basis.clone();
-        let copy=v.duplicate_layer(id,w,cx).unwrap();
-        assert!(v.layers.descriptors_result(&copy).unwrap().output.as_ref().unwrap().basis.equivalent(&features));
+        let features = v.layers.curve_result(&id).unwrap().output.as_ref().unwrap().features().unwrap().clone();
+        let copy = v.duplicate_layer(id,w,cx).unwrap();
+        let copied = v.layers.curve_result(&copy).unwrap().output.as_ref().unwrap();
+        assert!(Arc::ptr_eq(copied.features().unwrap(), &features));
         v.record_history(cx);
         if let Settings::Balance(c)=&mut v.layers.descriptor_mut(copy).unwrap() { c.band=crate::processing::signal_descriptors::BalanceBand::Treble; }
         v.queue_live_update(copy,true,cx).unwrap(); v.record_history(cx);
@@ -432,13 +415,13 @@ fn density_subtree_copy_rebinds_event_series_and_refreshes_deep_descendants(
         assert_ne!(event_parent, LayerId::Events);
         let output = v
             .layers
-            .descriptors_result(&density)
+            .curve_result(&density)
             .unwrap()
             .output
             .as_ref()
             .unwrap();
-        assert!(v.input_queries().descriptor_current(density, output));
-        let Basis::Density(s) = &output.basis else {
+        assert!(v.computation_current(density));
+        let CurveSource::Density { events: s, .. } = &output.source else {
             panic!()
         };
         assert_eq!(s.input.parent, event_parent);
@@ -454,7 +437,7 @@ fn density_subtree_copy_rebinds_event_series_and_refreshes_deep_descendants(
             .output
             .as_ref()
             .unwrap();
-        assert!(v.input_queries().event_output_is_current(child, output));
+        assert!(v.computation_current(child));
         let crate::processing::inputs::curves::CurveProducerSettings::Descriptor {
             settings, ..
         } = output.root_curve().0.producer
@@ -560,12 +543,12 @@ fn descriptor_curve_stays_visible_during_its_own_pending_and_cancelled_updates(
 ) {
     let (view, cx, _) = setup(cx);
     let id = density_fixture(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             v.select_layer(id, w, cx);
             v.show_added_layer(id);
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             v.set_numeric_value(id, "ceiling", 4.0, cx);
             v.queue_live_update(id, true, cx).unwrap();
         })
@@ -592,7 +575,7 @@ fn descriptor_curve_stays_visible_during_its_own_pending_and_cancelled_updates(
             )
         });
     }
-    gate.release();
+    release();
     cx.run_until_parked();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {

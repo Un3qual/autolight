@@ -22,7 +22,7 @@ fn regions_editor_roundtrip(cx: &mut gpui_kit::TestAppContext) {
                 });
                 *v.layers.detector_mut(id).unwrap() = Config::new(settings);
                 v.reconfigure_numeric_controls(id, cx);
-                assert_eq!(v.detector_settings(id).unwrap(), settings);
+                assert_eq!(v.layers.detector_settings(id).unwrap(), settings);
                 let entry = if mode == RegionMode::Above {
                     40.0
                 } else {
@@ -31,7 +31,7 @@ fn regions_editor_roundtrip(cx: &mut gpui_kit::TestAppContext) {
                 v.set_numeric_value(id, "entry", entry, cx);
                 v.layers.test_record_mut(id).unwrap().settings.constrain();
                 v.reconfigure_numeric_controls(id, cx);
-                let DetectorSettings::Regions(s) = v.detector_settings(id).unwrap() else {
+                let DetectorSettings::Regions(s) = v.layers.detector_settings(id).unwrap() else {
                     panic!()
                 };
                 assert_eq!(s.exit, entry);

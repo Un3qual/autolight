@@ -28,10 +28,7 @@ impl SignalCurve {
         {
             return Err("Signal curve has invalid timing.".into());
         }
-        if values
-            .iter()
-            .any(|v| !v.is_finite() || !(0.0..=1.0).contains(v))
-        {
+        if values.iter().any(|v| !(0.0..=1.0).contains(v)) {
             return Err("Signal curve samples must be finite and normalized to 0–1.".into());
         }
         let mut levels = Vec::new();

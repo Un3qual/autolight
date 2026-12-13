@@ -38,6 +38,8 @@ pub(super) struct BufferedStream {
     pub(super) gain_target: Arc<std::sync::atomic::AtomicBool>,
     pub(super) index: usize,
     pub(super) data_frame: bool,
+    #[cfg(test)]
+    pub(super) on_short_read: Option<Box<dyn FnOnce() + Send>>,
     pub(super) eof: Arc<std::sync::atomic::AtomicBool>,
     pub(super) clock: Arc<AudioClock>,
     // Drop last: abandonment tells the worker all callback owners have retired.
@@ -48,7 +50,7 @@ pub(super) fn pcm_buffer(channels: u16, rate: u32) -> (PcmWriter, BufferedStream
     let channels_len = usize::from(channels);
     // Keep at least 50 ms ahead of the worker's 8 ms poll, in complete source
     // frames. Preserve the small-format reserve; cap extreme rates at 8 MiB.
-    let max_frames = (8 * 1024 * 1024 / std::mem::size_of::<f32>() / channels_len).max(1);
+    let max_frames = 8 * 1024 * 1024 / std::mem::size_of::<f32>() / channels_len;
     let frames = (rate as usize)
         .div_ceil(20)
         .max(16_384_usize.div_ceil(channels_len))
@@ -74,6 +76,8 @@ pub(super) fn pcm_buffer(channels: u16, rate: u32) -> (PcmWriter, BufferedStream
             consumer,
             index: channels_len,
             data_frame: false,
+            #[cfg(test)]
+            on_short_read: None,
             eof,
             clock,
         },
@@ -99,12 +103,23 @@ impl Iterator for BufferedStream {
             // Only take complete interleaved frames. A starvation gap cannot
             // shift channel ordering when decoding resumes halfway through it.
             self.data_frame = self.consumer.slots() >= channels;
+            #[cfg(test)]
+            if !self.data_frame
+                && let Some(fill) = self.on_short_read.take()
+            {
+                fill();
+            }
             if !self.data_frame
                 && (self.eof.load(std::sync::atomic::Ordering::Acquire)
                     || self.consumer.is_abandoned())
             {
-                self.index = channels;
-                return None;
+                // The writer may have finished a frame between the slot count
+                // and publishing EOF. Re-read after observing the terminal flag.
+                self.data_frame = self.consumer.slots() >= channels;
+                if !self.data_frame {
+                    self.index = channels;
+                    return None;
+                }
             }
         }
         // The consumer owns removal: a complete frame observed above cannot

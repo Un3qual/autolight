@@ -4,7 +4,7 @@ use crate::{
     processing::{
         energy_detection::methods,
         job_progress::JobProgress,
-        signal_descriptors::{BalanceBand, BalanceConfig, Basis, Settings},
+        signal_descriptors::{BalanceBand, BalanceConfig, Settings},
     },
     tests::support::setup,
 };
@@ -40,51 +40,26 @@ fn start(v: &mut Workspace, id: LayerId, w: &mut Window, cx: &mut Context<Worksp
 }
 
 fn profile(v: &Workspace, id: LayerId) -> Arc<methods::Profile> {
-    if id.kind() == LayerKind::Energy {
-        v.layers
-            .energy_result(&id)
-            .unwrap()
-            .output
-            .as_ref()
-            .unwrap()
-            .features()
-            .clone()
-    } else {
-        let Basis::Audio(features) = &v
-            .layers
-            .descriptors_result(&id)
-            .unwrap()
-            .output
-            .as_ref()
-            .unwrap()
-            .basis
-        else {
-            panic!("expected audio features");
-        };
-        features.clone()
-    }
+    v.layers
+        .curve_result(&id)
+        .unwrap()
+        .output
+        .as_ref()
+        .unwrap()
+        .features()
+        .unwrap()
+        .clone()
 }
 
 fn curve(v: &Workspace, id: LayerId) -> Arc<SignalCurve> {
-    if id.kind() == LayerKind::Energy {
-        v.layers
-            .energy_result(&id)
-            .unwrap()
-            .output
-            .as_ref()
-            .unwrap()
-            .curve
-            .clone()
-    } else {
-        v.layers
-            .descriptors_result(&id)
-            .unwrap()
-            .output
-            .as_ref()
-            .unwrap()
-            .curve
-            .clone()
-    }
+    v.layers
+        .curve_result(&id)
+        .unwrap()
+        .output
+        .as_ref()
+        .unwrap()
+        .curve
+        .clone()
 }
 
 fn check_reuse(cx: &mut TestAppContext, producer: LayerKind, source: Arc<WaveformSource>) {
@@ -144,17 +119,22 @@ fn check_reuse(cx: &mut TestAppContext, producer: LayerKind, source: Arc<Wavefor
                     .as_ref()
                     .unwrap();
                 fresh
-                    .derive(o.config(), o.applied_grid(), &AtomicBool::new(false))
+                    .derive(
+                        o.energy().unwrap().config,
+                        o.energy().unwrap().grid,
+                        &AtomicBool::new(false),
+                    )
                     .unwrap()
             } else {
                 let Settings::Balance(settings) = v
                     .layers
-                    .descriptors_result(&id)
+                    .curve_result(&id)
                     .unwrap()
                     .output
                     .as_ref()
                     .unwrap()
-                    .settings()
+                    .descriptor_settings()
+                    .unwrap()
                 else {
                     unreachable!()
                 };
@@ -274,14 +254,8 @@ fn feature_reuse_rejects_a_new_input_generation_and_keeps_cancellation_local(
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert!(v.jobs.get(&replaced).unwrap().token().is_none());
-        assert!(
-            v.layers
-                .descriptors_result(&replaced)
-                .unwrap()
-                .output
-                .is_none()
-        );
-        assert_eq!(v.layers.descriptors_result(&replaced).unwrap().run, 0);
+        assert!(v.layers.curve_result(&replaced).unwrap().output.is_none());
+        assert_eq!(v.layers.curve_result(&replaced).unwrap().run, 0);
     });
 }
 
@@ -312,8 +286,8 @@ fn feature_reuse_rejects_corrupted_pcm(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
-        assert!(v.layers.descriptors_result(&id).unwrap().output.is_none());
-        assert_eq!(v.layers.descriptors_result(&id).unwrap().run, 0);
+        assert!(v.layers.curve_result(&id).unwrap().output.is_none());
+        assert_eq!(v.layers.curve_result(&id).unwrap().run, 0);
         assert!(v.jobs.get(&id).unwrap().message.is_some());
     });
 }

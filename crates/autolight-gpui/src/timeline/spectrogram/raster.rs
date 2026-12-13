@@ -127,7 +127,7 @@ pub fn frequency_labels(d: DisplaySettings, height: f32) -> Vec<(f32, String)> {
                 FrequencyScale::Linear => (f - min) / (max - min),
                 FrequencyScale::Logarithmic => (f / min).ln() / (max / min).ln(),
             };
-            let y = (f64::from(height) * (1.0 - ratio)) as f32 - 5.0;
+            let y = (f64::from(height) * (1.0 - ratio)) as f32 - 6.0;
             if y < 4.0 || y > height - 12.0 {
                 return None;
             }

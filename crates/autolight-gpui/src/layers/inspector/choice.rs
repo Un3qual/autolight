@@ -50,6 +50,9 @@ pub(crate) struct Options {
 pub(crate) trait Value {
     fn options(&self) -> Options;
     fn index(&self) -> usize;
+    fn at_index(index: usize) -> Option<Self>
+    where
+        Self: Sized;
     fn select(&mut self, index: usize);
 }
 macro_rules! options {
@@ -65,8 +68,13 @@ macro_rules! options {
             fn index(&self) -> usize {
                 $values.iter().position(|v| v == self).unwrap_or(0)
             }
+            fn at_index(index: usize) -> Option<Self> {
+                $values.get(index).copied()
+            }
             fn select(&mut self, index: usize) {
-                *self = $values[index];
+                if let Some(value) = Self::at_index(index) {
+                    *self = value;
+                }
             }
         }
     };
@@ -75,7 +83,6 @@ macro_rules! options {
 pub(crate) use options;
 pub(crate) struct Choice<'a> {
     pub selector: Selector,
-    max_options: usize,
     value: &'a mut dyn Value,
     pub visible: bool,
 }
@@ -83,14 +90,9 @@ impl<'a> Choice<'a> {
     fn new(selector: Selector, value: &'a mut dyn Value) -> Self {
         Self {
             selector,
-            max_options: usize::MAX,
             value,
             visible: true,
         }
-    }
-    pub(crate) fn max_options(mut self, count: usize) -> Self {
-        self.max_options = count;
-        self
     }
     pub fn when(mut self, visible: bool) -> Self {
         self.visible = visible;
@@ -100,8 +102,7 @@ impl<'a> Choice<'a> {
         let id = v.layers.selected;
         let selector = self.selector;
         let key = selector.key();
-        let mut options = self.value.options();
-        options.count = options.count.min(self.max_options);
+        let options = self.value.options();
         if matches!(selector, Selector::BalanceBand | Selector::RegionFilterMode) {
             let region = selector == Selector::RegionFilterMode;
             let group = ButtonGroup::new(key);
@@ -152,6 +153,8 @@ impl<'a> Choice<'a> {
             }
         };
         let current = label(self.value.index());
+        let omit_adaptive = selector == Selector::EventDetector
+            && !v.detector_supported(id, DetectorKind::AdaptivePeaks);
         let section = selector == Selector::SectionAlgorithm;
         let caret = section || matches!(selector, Selector::HpssTime | Selector::HpssFrequency);
         let trigger = Button::new(format!("{key}-button"))
@@ -193,7 +196,11 @@ impl<'a> Choice<'a> {
                     200.0
                 },
             ),
-            (0..options.count).map(move |i| (format!("{key}-{i}"), label(i), i)),
+            (0..options.count)
+                .filter(move |&i| {
+                    !omit_adaptive || DetectorKind::at_index(i) != Some(DetectorKind::AdaptivePeaks)
+                })
+                .map(move |i| (format!("{key}-{i}"), label(i), i)),
             cx,
             move |v, i, w, cx| apply(v, id, selector, i, w, cx),
         )
@@ -216,33 +223,31 @@ fn apply(
     cx: &mut Context<Workspace>,
 ) {
     match selector {
-        Selector::RegionFilterMode => v.set_region_filter_mode(
-            id,
-            [RegionFilterMode::Inside, RegionFilterMode::Outside][i],
-            cx,
-        ),
-        Selector::EventDetector => v.set_event_detector(
-            id,
-            [
-                DetectorKind::Peaks,
-                DetectorKind::Crossings,
-                DetectorKind::AdaptivePeaks,
-            ][i],
-            cx,
-        ),
-        Selector::EventDirection => v.set_event_direction(
-            id,
-            [Direction::Rising, Direction::Falling, Direction::Both][i],
-            cx,
-        ),
-        Selector::RegionMode => {
-            v.set_region_mode(id, [RegionMode::Above, RegionMode::Below][i], w, cx)
+        Selector::RegionFilterMode => {
+            if let Some(value) = RegionFilterMode::at_index(i) {
+                v.set_region_filter_mode(id, value, cx);
+            }
         }
-        Selector::BeatGroup => v.set_beat_filter_group(
-            id,
-            [BeatGroup::HalfBeat, BeatGroup::Beat, BeatGroup::Bar][i],
-            cx,
-        ),
+        Selector::EventDetector => {
+            if let Some(value) = DetectorKind::at_index(i) {
+                v.set_event_detector(id, value, cx);
+            }
+        }
+        Selector::EventDirection => {
+            if let Some(value) = Direction::at_index(i) {
+                v.set_event_direction(id, value, cx);
+            }
+        }
+        Selector::RegionMode => {
+            if let Some(value) = RegionMode::at_index(i) {
+                v.set_region_mode(id, value, w, cx);
+            }
+        }
+        Selector::BeatGroup => {
+            if let Some(value) = BeatGroup::at_index(i) {
+                v.set_beat_filter_group(id, value, cx);
+            }
+        }
         Selector::SectionAlgorithm => {
             crate::processing::section_detection::ui::select_algorithm(v, id, i, cx)
         }
@@ -263,4 +268,20 @@ fn apply(
             });
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn event_choice_labels_and_actions_use_the_same_order() {
+    fn check<T: Value + Copy>(value: T) {
+        for i in 0..value.options().count {
+            assert_eq!(T::at_index(i).unwrap().index(), i);
+        }
+        assert!(T::at_index(value.options().count).is_none());
+    }
+    check(DetectorKind::Peaks);
+    check(Direction::Both);
+    check(RegionMode::Above);
+    check(BeatGroup::Beat);
+    check(RegionFilterMode::Inside);
 }

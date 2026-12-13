@@ -19,31 +19,24 @@ pub fn filter(
         .strengths()
         .ok_or("This parent does not supply scored points")?;
     let ends = regions.ends().ok_or("Choose a Regions input")?;
-    let total = events.times().len().saturating_add(ends.len()).max(1);
+    let total = events.times().len() + ends.len();
     checkpoint(0, total, cancel, progress)?;
-    let (mut times, mut kinds, mut scores, mut parent_indices) =
-        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut output = FilteredEvents::scored_points();
     let (mut region, mut end) = (0, 0.0_f32);
     for (i, &time) in events.times().iter().enumerate() {
         while region < ends.len() && regions.times()[region] <= time {
-            checkpoint(i.saturating_add(region), total, cancel, progress)?;
+            checkpoint(i + region, total, cancel, progress)?;
             end = end.max(ends[region]);
             region += 1;
         }
-        checkpoint(i.saturating_add(region), total, cancel, progress)?;
+        checkpoint(i + region, total, cancel, progress)?;
         if (time < end) == (mode == RegionFilterMode::Inside) {
-            times.push(time);
-            kinds.push(events.kinds()[i]);
-            scores.push(strengths[i]);
-            parent_indices.push(i);
+            output.retain_point(events, i, strengths[i]);
         }
     }
     if cancel.load(Ordering::Relaxed) {
         return Err("Region filtering cancelled.".into());
     }
     progress.report(1, 1);
-    Ok(FilteredEvents {
-        events: DetectedEvents::from_columns(times, kinds, None, Some(scores))?,
-        parent_indices,
-    })
+    Ok(output)
 }

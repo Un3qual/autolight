@@ -162,7 +162,7 @@ fn nested_ui_tree_drag_and_geometry(cx: &mut TestAppContext) {
     view.read_with(cx, |v, _| {
         assert_eq!(
             v.layer_drop_feedback(),
-            Some(format!("Inside {}", p.label()).as_str())
+            Some(format!("Inside {}", v.layers.name(p)).as_str())
         )
     });
     cx.update(|w, cx| {
@@ -521,9 +521,9 @@ fn nested_ui_drop_zones_deep_paths_and_failed_import(cx: &mut TestAppContext) {
             .unwrap()
             .to_owned();
         assert!(
-            label.contains(&p.label())
-                && label.contains(&h.label())
-                && label.contains(&deep.label())
+            label.contains(&view.read(cx).layers.name(p))
+                && label.contains(&view.read(cx).layers.name(h))
+                && label.contains(&view.read(cx).layers.name(deep))
         );
         let rail = w.find(format!("layer-{}", deep.key())).bounds();
         let grip = w.find(format!("drag-layer-{}", deep.key())).bounds();

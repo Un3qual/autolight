@@ -13,11 +13,7 @@ use gpui_kit::{
 };
 
 pub(crate) fn toolbar_icon(id: impl Into<ElementId>, icon: IconName) -> Button {
-    Button::new(id)
-        .ghost()
-        .with_size(px(24.0))
-        .size(px(36.0))
-        .icon(icon)
+    Button::new(id).ghost().small().size(px(28.0)).icon(icon)
 }
 
 pub(crate) fn layer_action(id: impl Into<ElementId>) -> Button {
@@ -39,11 +35,11 @@ pub(crate) fn inspector_frame(id: &'static str) -> ObservedElement<Stateful<Div>
         .flex_shrink_0()
         .border_t_1()
         .border_color(rgba(0xffffff14))
-        .px(px(22.0))
+        .px(px(16.0))
         .flex()
         .flex_col()
 }
 
 pub(crate) fn secondary_text() -> Div {
-    div().text_size(px(10.0)).text_color(rgb(0xa5a5ae))
+    div().text_size(px(12.0)).text_color(rgb(0xb5b5b5))
 }

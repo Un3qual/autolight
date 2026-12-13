@@ -561,11 +561,10 @@ fn frequency_filter_state_provenance_and_reparent(cx: &mut TestAppContext) {
 fn frequency_filter_state_one_worker_and_cancelled_completion_after_remove(
     cx: &mut TestAppContext,
 ) {
-    use crate::tests::support::Gate;
-    use crate::tests::support::Wait;
+    use crate::tests::support::gate_pair;
     let (view, cx, _) = setup(cx);
     let (_dir, src) = crate::tests::support::pcm_fixture(1, 8193);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     let id = cx.update(|_w, cx| {
         view.update(cx, |v, cx| {
             let src = Arc::new(src);
@@ -582,7 +581,7 @@ fn frequency_filter_state_one_worker_and_cancelled_completion_after_remove(
                 )
                 .unwrap();
             v.install_layer(id, None);
-            v.jobs.get_mut(&id).unwrap().gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.get_mut(&id).unwrap().gate = Some(wait);
             v.request_frequency_filter(id, Settings::default(), true, cx)
                 .unwrap();
             id
@@ -611,7 +610,7 @@ fn frequency_filter_state_one_worker_and_cancelled_completion_after_remove(
         );
         token
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert!(v.filter_output_is_current(id));
@@ -628,16 +627,16 @@ fn frequency_filter_state_one_worker_and_cancelled_completion_after_remove(
         );
         assert!(token.load(Ordering::Relaxed));
     });
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
-            v.jobs.get_mut(&id).unwrap().gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.get_mut(&id).unwrap().gate = Some(wait);
             v.request_frequency_filter(id, Settings::default(), true, cx)
                 .unwrap();
             v.remove_layer(id, w, cx);
         })
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert!(v.resolve_source(AudioInput::Layer(id)).is_err())
@@ -646,8 +645,7 @@ fn frequency_filter_state_one_worker_and_cancelled_completion_after_remove(
 
 #[gpui_kit::test]
 fn frequency_filter_state_undo_and_import_while_worker_is_gated(cx: &mut TestAppContext) {
-    use crate::tests::support::Gate;
-    use crate::tests::support::Wait;
+    use crate::tests::support::gate_pair;
     let (view, cx, _) = setup(cx);
     let (_dir, src) = crate::tests::support::pcm_fixture(1, 8193);
     let id = cx.update(|w, cx| {
@@ -661,10 +659,10 @@ fn frequency_filter_state_undo_and_import_while_worker_is_gated(cx: &mut TestApp
     });
     cx.run_until_parked();
     let saved = view.read_with(cx, |v, _| v.audio_source(id).unwrap());
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     view.update(cx, |v, cx| {
         v.record_history(cx);
-        v.jobs.get_mut(&id).unwrap().gate = Some(Box::pin(Wait(gate.clone())));
+        v.jobs.get_mut(&id).unwrap().gate = Some(wait);
         v.request_frequency_filter(id, eq_settings(&[(BandKind::HighPass, 40_000)]), true, cx)
             .unwrap();
     });
@@ -677,23 +675,23 @@ fn frequency_filter_state_undo_and_import_while_worker_is_gated(cx: &mut TestApp
             assert_eq!(v.layers.eq(id).unwrap().bands.len(), 2);
         })
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert!(v.filter_output_is_current(id));
         assert_eq!(v.audio_source(id).unwrap().key, saved.key);
     });
     let (_new_dir, new_source) = crate::tests::support::pcm_fixture(1, 17);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     view.update(cx, |v, cx| {
-        v.jobs.get_mut(&id).unwrap().gate = Some(Box::pin(Wait(gate.clone())));
+        v.jobs.get_mut(&id).unwrap().gate = Some(wait);
         v.request_frequency_filter(id, eq_settings(&[(BandKind::HighPass, 40_000)]), true, cx)
             .unwrap();
         v.import_path(new_source.path.clone(), cx);
     });
     cx.run_until_parked();
     assert!(view.read_with(cx, |v, _| v.resolve_source(AudioInput::Layer(id)).is_err()));
-    gate.release();
+    release();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert!(v.filter_output_is_current(id));
@@ -769,7 +767,7 @@ fn eq_state_applied_provenance_rejects_pre_parametric_settings() {
 fn processing_queues_keep_eq_gesture_flush_and_analysis_cancellation_independent(
     cx: &mut TestAppContext,
 ) {
-    use crate::tests::support::{Gate, Wait};
+    use crate::tests::support::gate_pair;
     let (view, cx, _) = setup(cx);
     let (_dir, source) = crate::tests::support::pcm_fixture(2, 24017);
     let eq = cx.update(|w, cx| {
@@ -794,13 +792,13 @@ fn processing_queues_keep_eq_gesture_flush_and_analysis_cancellation_independent
             .clone()
             .unwrap()
     });
-    let analysis = Arc::new(Gate::default());
-    let render = Arc::new(Gate::default());
+    let (release_analysis, wait_analysis) = gate_pair();
+    let (release_render, wait_render) = gate_pair();
     view.update(cx, |v, cx| {
-        v.jobs.gate = Some(Box::pin(Wait(analysis.clone())));
+        v.jobs.gate = Some(wait_analysis);
         v.set_numeric_value(LayerId::Energy, "smoothing", 0.75, cx);
         v.queue_live_update(LayerId::Energy, false, cx).unwrap();
-        v.jobs.get_mut(&eq).unwrap().gate = Some(Box::pin(Wait(render.clone())));
+        v.jobs.get_mut(&eq).unwrap().gate = Some(wait_render);
         v.request_frequency_filter(eq, eq_settings(&[(BandKind::HighPass, 100_000)]), false, cx)
             .unwrap();
     });
@@ -821,8 +819,8 @@ fn processing_queues_keep_eq_gesture_flush_and_analysis_cancellation_independent
     });
     cx.run_until_parked();
     assert!(!token.load(Ordering::Relaxed));
-    analysis.release();
-    render.release();
+    release_analysis();
+    release_render();
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert!(v.filter_output_is_current(eq));

@@ -1,5 +1,4 @@
 //! Latest-intent scheduling for cached analysis and deferred audio renders.
-mod demand;
 mod publication;
 mod workspace;
 pub(crate) use autolight_app::processing::queue::{Basis, Dispatch, Intent, Output, Request};

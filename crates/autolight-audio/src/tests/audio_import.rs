@@ -418,10 +418,15 @@ fn captured_audio_loader_rewinds_the_validated_descriptor() {
     use std::io::{Read, Seek};
     let f = crate::test_support::AudioFixture::new(48000, 1, 3, |i, _| [0.25, -0.5, 0.75][i]);
     let mut file = File::open(f.file.path()).unwrap();
-    let version = FileVersion::capture(f.file.path()).unwrap();
     let mut header = [0; 12];
     file.read_exact(&mut header).unwrap();
     assert_eq!(file.stream_position().unwrap(), 12);
+    let version = FileVersion::capture_file(f.file.path(), &mut file).unwrap();
+    assert_eq!(version, FileVersion::capture(f.file.path()).unwrap());
+    assert_eq!(
+        file.stream_position().unwrap(),
+        file.metadata().unwrap().len()
+    );
     let loaded = load_audio_file(
         f.file.path(),
         file,

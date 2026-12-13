@@ -112,25 +112,14 @@ fn curve_events_ui_adaptive_peaks_is_unavailable_under_energy(cx: &mut TestAppCo
     cx.simulate_keystrokes("escape");
     cx.update(|_, cx| {
         view.update(cx, |v, cx| {
+            let published = v.layers.events_result(&id).unwrap().output.clone().unwrap();
+            let generation = v.job(id).unwrap().queue().generation;
             v.set_event_detector(id, DetectorKind::AdaptivePeaks, cx);
             assert_eq!(v.layers.detector(id).unwrap().detector, DetectorKind::Peaks);
-            assert!(
-                v.request_curve_events(id, DetectorSettings::AdaptivePeaks(Default::default()), cx)
-                    .is_err()
-            );
+            assert_eq!(v.layers.detector_settings(id).unwrap(), published.settings);
+            assert!(!v.input_stale(id));
 
-            assert_eq!(
-                v.detector_settings(id).ok(),
-                Some(
-                    v.layers
-                        .events_result(&id)
-                        .unwrap()
-                        .output
-                        .clone()
-                        .unwrap()
-                        .settings
-                )
-            );
+            assert_eq!(v.job(id).unwrap().queue().generation, generation);
             assert!(Arc::ptr_eq(
                 v.layers
                     .events_result(&id)
@@ -138,9 +127,8 @@ fn curve_events_ui_adaptive_peaks_is_unavailable_under_energy(cx: &mut TestAppCo
                     .output
                     .as_ref()
                     .unwrap(),
-                &v.layers.events_result(&id).unwrap().output.clone().unwrap()
+                &published
             ));
-            assert!(!v.input_stale(id));
         })
     });
 }
@@ -253,7 +241,7 @@ fn curve_events_ui_mode_history_restores_spacing_and_beat_filter_results(cx: &mu
             v.set_event_detector(id, DetectorKind::AdaptivePeaks, cx);
             let editor = v.numeric_controls_for(id).unwrap();
             assert_eq!(editor["spacing"].value(cx), 2000.0);
-            assert!(v.detector_settings(id).is_ok());
+            assert!(v.layers.detector_settings(id).is_ok());
         })
     });
     cx.run_until_parked();
@@ -317,7 +305,7 @@ fn curve_events_ui_modes_defaults_and_dynamic_rearm_limits(cx: &mut TestAppConte
     cx.run_until_parked();
     view.read_with(cx, |v, _cx| {
         assert_eq!(
-            v.detector_settings(id).unwrap(),
+            v.layers.detector_settings(id).unwrap(),
             DetectorSettings::Crossings(Default::default())
         );
         assert!(Arc::ptr_eq(
@@ -516,7 +504,7 @@ fn curve_events_ui_live_drag_publishes_before_release_and_preserves_audio(cx: &m
             .output
             .as_ref()
             .unwrap();
-        assert_eq!(output.settings, v.detector_settings(id).unwrap());
+        assert_eq!(output.settings, v.layers.detector_settings(id).unwrap());
         assert!(editor["minimum_height"].value(cx) >= 80.0);
         assert!(Arc::ptr_eq(output.root_curve().1, &curve));
         assert_eq!(

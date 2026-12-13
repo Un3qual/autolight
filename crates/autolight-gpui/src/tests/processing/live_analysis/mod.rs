@@ -7,7 +7,7 @@ use crate::{
     processing::{
         event_detection::AdaptivePeakSettings as Settings, onset_detection::dsp::Strength,
     },
-    tests::support::{Gate, OnsetFixture as OnsetAnalysis, Wait, setup},
+    tests::support::{OnsetFixture as OnsetAnalysis, gate_pair, setup},
 };
 use autolight_analysis::{
     energy_detection::methods, event_detection::DetectorSettings,

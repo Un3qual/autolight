@@ -31,10 +31,22 @@ pub(crate) fn setup_with_preferences(
     &mut VisualTestContext,
     Bounds<gpui_kit::Pixels>,
 ) {
+    setup_layers(cx, preferences, crate::layers::Layers::with_analysis())
+}
+
+pub(crate) fn setup_layers(
+    cx: &mut TestAppContext,
+    preferences: crate::app::preferences::Preferences,
+    layers: crate::layers::Layers,
+) -> (
+    Entity<Workspace>,
+    &mut VisualTestContext,
+    Bounds<gpui_kit::Pixels>,
+) {
     cx.update(gpui_kit::init);
     let mut workspace = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
-        let view = cx.new(|cx| Workspace::new(window, cx, preferences));
+        let view = cx.new(|cx| Workspace::with_layers(window, cx, preferences, layers));
         workspace = Some(view.clone());
         gpui_kit::base::Root::new(view, window, cx)
     });
@@ -85,12 +97,17 @@ impl Workspace {
         id: LayerId,
         token: &Arc<AtomicBool>,
         result: Result<crate::processing::beat_detection::BeatAnalysis, String>,
-        duration: f64,
     ) -> bool {
         let published = self.publish_result(id, token, result, |v, id| {
             v.analysis_result_mut(&id).map(|s| &mut s.completed)
         });
         if published == crate::processing::jobs::Outcome::Published {
+            let duration = self
+                .analysis_source(id)
+                .unwrap()
+                .audio
+                .source
+                .duration_seconds();
             self.layers
                 .analysis_result_mut(&id)
                 .unwrap()

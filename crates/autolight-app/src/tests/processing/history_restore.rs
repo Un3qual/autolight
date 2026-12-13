@@ -47,7 +47,7 @@ fn publish_strength(layers: &mut Layers, sources: &AudioSources, jobs: &Jobs) {
 }
 #[test]
 fn restore_keeps_compatible_newer_completion_after_retiring_a_scan() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let saved = History::default().capture(&layers, options());
     let mut jobs = install(&layers);
     let fixture = AudioFixture::new(8000, 1, 8000, |_, _| 0.0);
@@ -59,11 +59,11 @@ fn restore_keeps_compatible_newer_completion_after_retiring_a_scan() {
         .unwrap()
         .computation
         .clone();
-    let token = jobs
-        .get_mut(&LayerId::OnsetStrength)
-        .unwrap()
-        .begin()
+    let id = LayerId::OnsetStrength;
+    let origin = Queries::new(&layers, &sources, &jobs, saved.options.grid, false)
+        .computation_origin(id)
         .unwrap();
+    let token = jobs.begin(id, origin, 1).unwrap();
     restore_model(&mut layers, &mut jobs, &sources, false, &saved);
     assert!(token.load(Ordering::Relaxed));
     assert!(jobs.get(&LayerId::OnsetStrength).unwrap().token().is_none());
@@ -78,7 +78,7 @@ fn restore_keeps_compatible_newer_completion_after_retiring_a_scan() {
 }
 #[test]
 fn restore_rejects_newer_completion_after_an_authored_result_edit() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let saved = History::default().capture(&layers, options());
     let mut jobs = install(&layers);
     let fixture = AudioFixture::new(8000, 1, 8000, |_, _| 0.0);
@@ -105,7 +105,7 @@ fn restore_rejects_newer_completion_after_an_authored_result_edit() {
 }
 #[test]
 fn restore_preserves_the_occupied_eq_slot_until_its_worker_drains() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let eq = layers
         .insert(
             LayerKind::FrequencyFilter,
@@ -117,24 +117,22 @@ fn restore_preserves_the_occupied_eq_slot_until_its_worker_drains() {
         .unwrap();
     let saved = History::default().capture(&layers, options());
     let mut jobs = install(&layers);
-    let token = jobs.get_mut(&eq).unwrap().begin().unwrap();
-    restore_model(
-        &mut layers,
-        &mut jobs,
-        &AudioSources::default(),
-        false,
-        &saved,
-    );
-    let job = jobs.get_mut(&eq).unwrap();
+    let mut sources = AudioSources::default();
+    sources.set_original(1, AudioFixture::new(8000, 1, 64, |_, _| 0.0).source);
+    let origin = Queries::new(&layers, &sources, &jobs, saved.options.grid, false)
+        .computation_origin(eq)
+        .unwrap();
+    let token = jobs.begin(eq, origin.clone(), 1).unwrap();
+    restore_model(&mut layers, &mut jobs, &sources, false, &saved);
     assert!(token.load(Ordering::Relaxed));
-    assert!(job.owns(&token));
-    assert!(job.begin().is_none());
-    assert!(job.finish(&token, Ok(())).is_err());
-    assert!(job.begin().is_some());
+    assert!(jobs.get(&eq).unwrap().owns(&token));
+    assert!(jobs.begin(eq, origin.clone(), 1).is_none());
+    assert!(jobs.get_mut(&eq).unwrap().finish(&token, Ok(())).is_err());
+    assert!(jobs.begin(eq, origin, 1).is_some());
 }
 #[test]
 fn restore_refresh_policy_keeps_missing_events_and_density_distinct_from_scans() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let density = layers
         .insert(
             LayerKind::Density,

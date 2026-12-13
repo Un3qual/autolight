@@ -112,6 +112,7 @@ fn native_checkpoints_preserve_reference_waveforms() {
         .chunks_exact(2)
         .map(|f| (f[0] + f[1]) * 0.5)
         .collect::<Vec<_>>();
+    assert!(mono.len() >= 2, "reference audio needs at least two frames");
     let (mean, std) = stats(&mono);
     for model in models() {
         let mut adapter = Adapter::load(model, &root.join("models"), &|| Ok(()), None).unwrap();

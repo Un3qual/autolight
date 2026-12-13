@@ -10,67 +10,69 @@ use gpui_kit::component::input::Input;
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::{Disableable, Sizable};
 use gpui_kit::{Context, IntoElement, MouseButton, div, prelude::*, px, relative, rgb, rgba};
-fn hidden_layers(view: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
+fn hidden_layers(view: &Workspace, cx: &mut Context<Workspace>) -> Option<Popover> {
     let count = view
         .layers
         .records()
         .iter()
         .filter(|layer| !layer.visible)
         .count();
+    if count == 0 {
+        return None;
+    }
     let owner = cx.entity();
     let content_owner = owner.clone();
-    Popover::new("hidden-layer-menu")
-        .open(view.menus.root == Some(Menu::HiddenLayers))
-        .on_open_change(move |open, _, cx| {
-            owner.update(cx, |v, cx| {
-                v.menus.set(Menu::HiddenLayers, *open);
-                cx.notify();
-            });
-        })
-        .trigger(
-            Button::new("hidden-layers")
-                .ghost()
-                .small()
-                .compact()
-                .h(px(24.0))
-                .label(format!("{count} hidden"))
-                .disabled(count == 0)
-                .accessibility_label("Show hidden layers"),
-        )
-        .content(move |_, _, cx| {
-            let state = cx.entity();
-            let hidden = content_owner
-                .read(cx)
-                .layers
-                .records()
-                .iter()
-                .filter(|layer| !layer.visible)
-                .map(|layer| layer.id);
-            div()
-                .w(px(180.0))
-                .flex()
-                .flex_col()
-                .children(hidden.map(|id| {
-                    crate::layers::menu::choice_button(
-                        format!("show-layer-{}", id.key()),
-                        content_owner.read(cx).layers.name(id),
-                        &content_owner,
-                        &state,
-                        move |v, window, cx| {
-                            v.layers.reveal(id);
-                            v.select_layer(id, window, cx);
-                            v.history_changed(cx);
-                        },
-                    )
-                    .accessibility_label(format!(
-                        "Show {} layer",
-                        content_owner.read(cx).layers.name(id)
-                    ))
-                }))
-        })
+    Some(
+        Popover::new("hidden-layer-menu")
+            .open(view.menus.root == Some(Menu::HiddenLayers))
+            .on_open_change(move |open, _, cx| {
+                owner.update(cx, |v, cx| {
+                    v.menus.set(Menu::HiddenLayers, *open);
+                    cx.notify();
+                });
+            })
+            .trigger(
+                Button::new("hidden-layers")
+                    .ghost()
+                    .small()
+                    .compact()
+                    .h(px(24.0))
+                    .label(format!("{count} hidden"))
+                    .accessibility_label("Show hidden layers"),
+            )
+            .content(move |_, _, cx| {
+                let state = cx.entity();
+                let hidden = content_owner
+                    .read(cx)
+                    .layers
+                    .records()
+                    .iter()
+                    .filter(|layer| !layer.visible)
+                    .map(|layer| layer.id);
+                div()
+                    .w(px(180.0))
+                    .flex()
+                    .flex_col()
+                    .children(hidden.map(|id| {
+                        crate::layers::menu::choice_button(
+                            format!("show-layer-{}", id.key()),
+                            content_owner.read(cx).layers.name(id),
+                            &content_owner,
+                            &state,
+                            move |v, window, cx| {
+                                v.layers.reveal(id);
+                                v.select_layer(id, window, cx);
+                                v.history_changed(cx);
+                            },
+                        )
+                        .accessibility_label(format!(
+                            "Show {} layer",
+                            content_owner.read(cx).layers.name(id)
+                        ))
+                    }))
+            }),
+    )
 }
-
-pub const RAIL_WIDTH: f32 = 280.0;
 
 pub fn rail(
     view: &mut Workspace,
@@ -83,7 +85,8 @@ pub fn rail(
     view.rail_rows = cache;
     let window_height = f32::from(window.viewport_size().height);
     div()
-        .w(px(RAIL_WIDTH))
+        .w(px(view.rail_width))
+        .bg(rgb(0x202020))
         .h_full()
         .relative()
         .flex_shrink_0()
@@ -97,15 +100,15 @@ pub fn rail(
                 .flex()
                 .items_center()
                 .justify_between()
-                .text_size(px(10.0))
-                .text_color(rgb(0x9c9ca3))
-                .child("LAYERS")
+                .text_size(px(12.0))
+                .text_color(rgb(0xb9b9b9))
+                .child("Layers")
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .child(crate::layers::menu::menu(view, cx))
-                        .child(hidden_layers(view, cx)),
+                        .children(hidden_layers(view, cx)),
                 ),
         )
         .child(
@@ -131,6 +134,32 @@ pub fn rail(
                 })
                 .child(content),
         )
+        .child(
+            div()
+                .id("resize-layer-panel")
+                .test_support()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .right_0()
+                .w(px(5.0))
+                .cursor(gpui_kit::CursorStyle::ResizeLeftRight)
+                .hover(|el| el.bg(rgba(0xffffff2b)))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|v, event: &gpui_kit::MouseDownEvent, w, cx| {
+                        if v.prepare_layer_interaction(w, cx) {
+                            if event.click_count == 2 {
+                                v.rail_width = super::DEFAULT_WIDTH;
+                                cx.notify();
+                            } else {
+                                v.resizing_rail = true;
+                            }
+                        }
+                        cx.stop_propagation();
+                    }),
+                ),
+        )
         .when_some(view.layer_drop_feedback(), |el, feedback| {
             el.child(
                 div()
@@ -142,7 +171,7 @@ pub fn rail(
                     .right_0()
                     .p(px(6.0))
                     .bg(rgb(0x29292e))
-                    .text_size(px(10.0))
+                    .text_size(px(12.0))
                     .child(feedback.to_owned()),
             )
         })
@@ -163,13 +192,11 @@ fn group_guides(rows: &[Row]) -> Vec<gpui_kit::AnyElement> {
                     .test_support()
                     .absolute()
                     .top(px(parent.top - RULER_HEIGHT))
-                    .left(px(10.0 + (parent.depth as f32 * 12.0).min(48.0)))
+                    .left(px(4.0 + (parent.depth as f32 * 10.0).min(26.0)))
                     .right(px(4.0))
                     .h(px(last.top + last.height - parent.top))
                     .border_l_1()
                     .border_color(rgb(parent.layer.color).opacity(0.28))
-                    .bg(rgba(0xffffff04))
-                    .rounded(px(4.0))
                     .into_any_element(),
             )
         })
@@ -215,7 +242,7 @@ fn background_color(view: &Workspace, id: crate::layers::LayerId) -> gpui_kit::R
             rgba(0xff807025)
         }
     } else if view.layers.selected == id {
-        rgba(0xffffff0d)
+        rgba(0xffffff1b)
     } else {
         rgba(0xffffff00)
     }
@@ -239,7 +266,7 @@ pub(crate) fn rail_row(
         interactive,
         true,
         true,
-        &view.input_path(row.layer.id),
+        &view.layer_path(row.layer.id),
         cx,
     )
 }
@@ -289,15 +316,14 @@ pub(super) fn row_with_labels(
             .px(px(4.0))
             .py_0()
             .disabled(!interactive)
-            .tooltip("Double-click to rename")
-            .accessibility_label(format!("Select {} → {} layer", path, name))
+            .accessibility_label(format!("Select {path} layer"))
             // Keep a child so Kit retains normal title-button sizing offscreen.
             .child(
                 div()
                     .w_full()
                     .text_left()
-                    .text_size(px(11.0))
-                    .line_height(px(13.0))
+                    .text_size(px(13.0))
+                    .line_height(px(16.0))
                     .truncate()
                     .text_color(rgb(0xd9d9df))
                     .when(visual, |el| el.child(name.clone())),
@@ -319,6 +345,7 @@ pub(super) fn row_with_labels(
             .into_any_element()
     };
     div()
+        .group("layer-row")
         .id(format!("{prefix}layer-{}", id.key()))
         .test_support()
         .absolute()
@@ -328,7 +355,7 @@ pub(super) fn row_with_labels(
         .h(px(row.height))
         .flex()
         .items_start()
-        .pl(px(18.0 + (row.depth as f32 * 12.0).min(48.0)))
+        .pl(px(11.0 + (row.depth as f32 * 10.0).min(26.0)))
         .pr(px(8.0))
         .overflow_hidden()
         .border_b_1()
@@ -358,6 +385,10 @@ pub(super) fn row_with_labels(
                 .child(
                     div()
                         .id(format!("{prefix}drag-layer-{}", id.key()))
+                        .when(interactive && view.layers.selected != id, |el| {
+                            el.opacity(0.0)
+                                .group_hover("layer-row", |el| el.opacity(1.0))
+                        })
                         .test_support()
                         .w(px(12.0))
                         .h_full()
@@ -434,19 +465,35 @@ pub(super) fn row_with_labels(
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                 .child(title),
                         )
-                        .child(
-                            div()
-                                .id(format!("{prefix}layer-type-{}", id.key()))
-                                .test_support()
-                                .aria_label(type_label.clone())
-                                .text_size(px(9.0))
-                                .text_color(rgb(row.layer.color).opacity(0.85))
-                                .px(px(4.0))
-                                .rounded(px(3.0))
-                                .bg(rgba(0xffffff07))
-                                .flex_shrink_0()
-                                .when(visual, |el| el.child(type_label)),
-                        ),
+                        .when(
+                            name != id.title() && name != id.label() && !row.layer.collapsed,
+                            |el| {
+                                el.child(
+                                    div()
+                                        .id(format!("{prefix}layer-type-{}", id.key()))
+                                        .test_support()
+                                        .aria_label(type_label.clone())
+                                        .max_w(relative(0.36))
+                                        .truncate()
+                                        .text_size(px(11.0))
+                                        .text_color(rgb(0xbcbcbc))
+                                        .px(px(4.0))
+                                        .flex_shrink_0()
+                                        .when(visual, |el| el.child(type_label)),
+                                )
+                            },
+                        )
+                        .when(interactive, |el| {
+                            el.child(
+                                div()
+                                    .h_full()
+                                    .flex_shrink_0()
+                                    .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                                        cx.stop_propagation()
+                                    })
+                                    .child(crate::layers::menu::manage(view, id, cx)),
+                            )
+                        }),
                 )
                 .when(!row.layer.collapsed, |el| {
                     el.child(
@@ -479,11 +526,12 @@ pub(super) fn row_with_labels(
                                         })
                                         .child(
                                             crate::processing::inputs::listening::listen_control(
-                                                view, id, cx,
+                                                view, id, path, cx,
                                             ),
                                         ),
                                 )
                             })
+                            .child(div().flex_1())
                             .when(interactive, |el| {
                                 el.child(
                                     div()

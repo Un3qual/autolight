@@ -18,7 +18,22 @@ pub(crate) trait LayerLayout {
 impl LayerLayout for Layers {
     fn freeze_heights(&mut self, height: f32) {
         let rows = self.rows(height);
-        let defaults = Self::default().rows(height);
+        let defaults = layout_rows(
+            self.records()
+                .iter()
+                .map(|r| {
+                    (
+                        Layer {
+                            height: None,
+                            collapsed: false,
+                            ..r.header
+                        },
+                        0,
+                    )
+                })
+                .collect(),
+            height,
+        );
         self.edit_heights(|layer| {
             if let Some(row) = rows
                 .iter()
@@ -30,7 +45,7 @@ impl LayerLayout for Layers {
                 layer.height.or_else(|| {
                     defaults
                         .iter()
-                        .find(|r| r.layer.id.kind() == layer.id.kind())
+                        .find(|r| r.layer.id == layer.id)
                         .map(|r| r.height)
                 })
             }
@@ -40,83 +55,76 @@ impl LayerLayout for Layers {
     fn rows(&self, height: f32) -> Vec<Row> {
         #[cfg(test)]
         self.row_builds.set(self.row_builds.get() + 1);
-        let height = height.max(RULER_HEIGHT);
-        let compact = height < 300.0;
-        let visible = self.visible_layers();
-        let mut rows: Vec<_> = visible
-            .into_iter()
-            .map(|(layer, depth)| Row {
-                layer,
-                depth,
-                top: 0.0,
-                height: if layer.collapsed {
-                    22.0
-                } else {
-                    layer.height.unwrap_or(match layer.id.kind() {
-                        LayerKind::Audio
-                        | LayerKind::Harmonic
-                        | LayerKind::Percussive
-                        | LayerKind::FrequencyFilter
-                        | LayerKind::Stem => 0.0,
-                        LayerKind::Annotations => {
-                            if compact {
-                                72.0
-                            } else {
-                                96.0
-                            }
-                        }
-                        LayerKind::OnsetStrength
-                        | LayerKind::Energy
-                        | LayerKind::Density
-                        | LayerKind::FrequencyBalance => 60.0,
-                        _ => 48.0,
-                    })
-                },
-            })
-            .collect();
-        let spare = (height - RULER_HEIGHT - rows.iter().map(|r| r.height).sum::<f32>()).max(0.0);
-        let audio_count = rows
-            .iter()
-            .filter(|r| {
-                r.layer.id.kind().is_audio() && !r.layer.collapsed && r.layer.height.is_none()
-            })
-            .count();
-        let audio_height = if audio_count > 0 {
-            (spare / audio_count as f32).clamp(48.0, 230.0)
-        } else {
-            0.0
-        };
-        for row in &mut rows {
-            if row.layer.id.kind().is_audio() && !row.layer.collapsed && row.layer.height.is_none()
-            {
-                row.height = audio_height;
-            }
-        }
-        let annotations_count = rows
-            .iter()
-            .filter(|r| {
-                r.layer.id.kind() == LayerKind::Annotations
-                    && !r.layer.collapsed
-                    && r.layer.height.is_none()
-            })
-            .count();
-        let remaining =
-            (spare - audio_height * audio_count as f32).max(0.0) / annotations_count.max(1) as f32;
-        for row in &mut rows {
-            if row.layer.id.kind() == LayerKind::Annotations
-                && !row.layer.collapsed
-                && row.layer.height.is_none()
-            {
-                row.height += remaining;
-            }
-        }
-        let mut top = RULER_HEIGHT;
-        for row in &mut rows {
-            row.top = top;
-            top += row.height;
-        }
-        rows
+        layout_rows(self.visible_layers(), height)
     }
+}
+
+pub(super) fn layout_rows(visible: Vec<(Layer, usize)>, height: f32) -> Vec<Row> {
+    let height = height.max(RULER_HEIGHT);
+    let compact = height < 300.0;
+    let mut rows: Vec<_> = visible
+        .into_iter()
+        .map(|(layer, depth)| Row {
+            layer,
+            depth,
+            top: 0.0,
+            height: if layer.collapsed {
+                22.0
+            } else if let Some(height) = layer.height {
+                height
+            } else {
+                match layer.id.kind() {
+                    kind if kind.is_audio() => 0.0,
+                    LayerKind::Annotations if compact => 72.0,
+                    LayerKind::Annotations => 96.0,
+                    LayerKind::OnsetStrength
+                    | LayerKind::Energy
+                    | LayerKind::Density
+                    | LayerKind::FrequencyBalance => 60.0,
+                    _ => 48.0,
+                }
+            },
+        })
+        .collect();
+    let spare = (height - RULER_HEIGHT - rows.iter().map(|r| r.height).sum::<f32>()).max(0.0);
+    let audio_count = rows
+        .iter()
+        .filter(|r| r.layer.id.kind().is_audio() && !r.layer.collapsed && r.layer.height.is_none())
+        .count();
+    let audio_height = if audio_count > 0 {
+        (spare / audio_count as f32).max(48.0)
+    } else {
+        0.0
+    };
+    for row in &mut rows {
+        if row.layer.id.kind().is_audio() && !row.layer.collapsed && row.layer.height.is_none() {
+            row.height = audio_height;
+        }
+    }
+    let annotations_count = rows
+        .iter()
+        .filter(|r| {
+            r.layer.id.kind() == LayerKind::Annotations
+                && !r.layer.collapsed
+                && r.layer.height.is_none()
+        })
+        .count();
+    let remaining =
+        (spare - audio_height * audio_count as f32).max(0.0) / annotations_count.max(1) as f32;
+    for row in &mut rows {
+        if row.layer.id.kind() == LayerKind::Annotations
+            && !row.layer.collapsed
+            && row.layer.height.is_none()
+        {
+            row.height += remaining;
+        }
+    }
+    let mut top = RULER_HEIGHT;
+    for row in &mut rows {
+        row.top = top;
+        top += row.height;
+    }
+    rows
 }
 
 // Binary search and one marker per screen bucket bound paint work at every zoom level.

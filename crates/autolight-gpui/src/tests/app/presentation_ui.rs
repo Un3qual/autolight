@@ -1,7 +1,7 @@
 use crate::app::workspace::Menu;
 use crate::layers::LayerLayout;
 use crate::{
-    layers::{LayerId, LayerKind},
+    layers::{LayerId, LayerKind, Layers},
     tests::support::setup,
 };
 use gpui_kit::{
@@ -22,7 +22,7 @@ fn presentation_scrollbar_drag_scrolls_both_layer_columns(cx: &mut TestAppContex
     let (from, to) = cx.update(|w, cx| {
         w.render_frame(cx);
         let scrollbar = w.find("layer-scrollbar").bounds();
-        let bottom = view.read(cx).inspector_bounds.top();
+        let bottom = w.find("inspector-pane").bounds().top();
         (
             point(scrollbar.right() - px(2.0), scrollbar.top() + px(4.0)),
             point(scrollbar.right() - px(2.0), bottom - px(4.0)),
@@ -97,7 +97,7 @@ fn presentation_timeline_scroll_routes_axes_without_suspending_vertical_follow(
         assert!(scrollbar.left() >= timeline.right() - px(16.0));
         assert!(scrollbar.right() <= timeline.right());
         assert!(scrollbar.top() >= timeline.top() + px(38.0));
-        assert!(scrollbar.bottom() <= view.read(cx).inspector_bounds.top());
+        assert!(scrollbar.bottom() <= w.find("inspector-pane").bounds().top());
         scrollbar
     });
     let position = view.read_with(cx, |v, _| v.timeline_bounds.center());
@@ -590,4 +590,60 @@ fn presentation_transport_draws_the_play_and_pause_assets(_cx: &mut TestAppConte
             "transport must paint its state icon when playing={playing}"
         );
     }
+}
+
+#[gpui_kit::test]
+fn compact_cue_list_and_collapsible_inspector_preserve_song_space(cx: &mut TestAppContext) {
+    let (view, cx, _) = crate::tests::support::setup_layers(
+        cx,
+        crate::app::preferences::Preferences::at(None),
+        Layers::default(),
+    );
+    cx.simulate_resize(size(px(820.), px(460.)));
+    cx.run_until_parked();
+    let height = view.read_with(cx, |v, _| v.layer_viewport_height());
+    cx.update(|w, cx| w.click("inspector-toggle", cx));
+    cx.run_until_parked();
+    view.read_with(cx, |v, _| assert!(v.layer_viewport_height() > height));
+    cx.update(|w, cx| w.click("annotation-browser-toggle", cx));
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        assert!(w.try_find("layer-audio").is_none());
+        assert!(
+            w.find("annotation-browser").bounds().right() <= view.read(cx).timeline_bounds.left()
+        );
+        assert!(view.read(cx).timeline_bounds.size.width >= px(500.));
+        w.click("annotation-browser-close", cx);
+    });
+    cx.run_until_parked();
+    let start = cx.update(|w, _| w.find("resize-layer-panel").bounds().center());
+    let end = start + point(px(36.), px(0.));
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    view.read_with(cx, |v, _| {
+        assert!(v.timeline_bounds.left() > start.x + px(25.));
+        assert!(!v.resizing_rail && !v.scrubbing);
+        assert_eq!(v.preview_seconds, 0.);
+    });
+}
+
+#[gpui_kit::test]
+fn resizing_with_both_panels_open_keeps_the_drag_handle_in_reach(cx: &mut TestAppContext) {
+    let (view, cx, _) = setup(cx);
+    cx.simulate_resize(size(px(1000.0), px(640.0)));
+    cx.update(|w, cx| w.click("annotation-browser-toggle", cx));
+    cx.run_until_parked();
+    let start = cx.update(|w, _| w.find("resize-layer-panel").bounds().center());
+    let end = start + point(px(80.0), px(0.0));
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        assert!(w.find("resize-layer-panel").bounds().center().x > start.x);
+        assert!(w.try_find("annotation-browser").is_some());
+        assert!(view.read(cx).timeline_bounds.size.width >= px(480.0));
+    });
 }

@@ -30,7 +30,8 @@ impl Workspace {
         }
     }
     pub fn filter_output_is_current(&self, id: LayerId) -> bool {
-        id.kind() == LayerKind::FrequencyFilter && self.audio_from_parent_ref(Some(id)).is_ok()
+        id.kind() == LayerKind::FrequencyFilter
+            && self.input_queries().audio_from_parent_ref(Some(id)).is_ok()
     }
     pub fn request_frequency_filter(
         &mut self,

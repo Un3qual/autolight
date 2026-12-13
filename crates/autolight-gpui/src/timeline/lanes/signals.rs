@@ -40,7 +40,7 @@ pub(super) fn lane_content(
                     .layers
                     .record(id)
                     .and_then(|r| r.computation.origin.as_ref())
-                    .is_some_and(|origin| view.origin_inputs_current(id, origin))
+                    .is_some_and(|origin| view.input_queries().origin_inputs_current(id, origin))
         });
     let selected = view.event_selection().filter(|s| s.layer == id).cloned();
     let region = view

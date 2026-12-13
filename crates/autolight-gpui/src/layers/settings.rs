@@ -22,18 +22,3 @@ impl Workspace {
         cx.notify();
     }
 }
-macro_rules! workspace_settings_accessors {
-    ($($name:ident: $ty:ty),* $(,)?) => {$(
-        impl Workspace {
-            pub(crate) fn $name(&self, id: super::LayerId) -> Result<$ty, String> {
-                self.layers.$name(id)
-            }
-        }
-    )*};
-}
-workspace_settings_accessors!(
-    energy_config: autolight_analysis::energy_detection::methods::Config,
-    detector_settings: autolight_analysis::event_detection::DetectorSettings,
-    descriptor_settings: crate::document::settings::descriptors::Settings,
-    section_settings: autolight_analysis::section_detection::dsp::Settings,
-);

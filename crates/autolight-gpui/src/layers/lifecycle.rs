@@ -192,7 +192,7 @@ impl Workspace {
         }
         let detail = format!(
             "Remove {} and its branch: {} layers and {} authored annotations. You can restore this branch with Undo.",
-            id.label(),
+            self.layers.name(id),
             ids.len(),
             cues
         );
@@ -227,12 +227,10 @@ impl Workspace {
     pub(crate) fn remove_layer_state(&mut self, id: LayerId) {
         self.editors.remove(id);
 
-        self.jobs.remove(id);
+        let span = self.jobs.remove(id);
+        self.finish_diagnostic(span, crate::diagnostics::capture::Outcome::Cancelled);
         self.processing_indicators.remove(&id);
         self.remove_source(id);
-        if let Some(job) = self.job_mut(id) {
-            job.clear_progress();
-        }
         if self.grid_analysis_layer == Some(id) {
             self.grid_analysis_layer = self
                 .layers
@@ -259,7 +257,7 @@ impl Workspace {
             return;
         }
         self.invalidate_region_dependents(&ids, cx);
-        if matches!(self.menus.root, Some(Menu::Child(parent) | Menu::Audio(parent)) if ids.contains(&parent))
+        if matches!(self.menus.root, Some(Menu::Child(parent) | Menu::Manage(parent) | Menu::Audio(parent)) if ids.contains(&parent))
         {
             self.menus = Default::default();
         }
@@ -270,8 +268,6 @@ impl Workspace {
             self.listen_to(crate::processing::inputs::audio::AudioInput::Original, cx);
         }
         for id in ids.into_iter().rev() {
-            let span = self.jobs.remove(id);
-            self.finish_diagnostic(span, crate::diagnostics::capture::Outcome::Cancelled);
             self.remove_layer_state(id);
         }
         self.spectrogram.borrow_mut().clear();

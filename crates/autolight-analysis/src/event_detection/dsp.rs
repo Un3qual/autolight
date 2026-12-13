@@ -8,6 +8,12 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
+// Exercise cancellation after work starts without racing the OS scheduler.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static CANCEL_AFTER_PROGRESS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 pub(super) fn checkpoint(
     index: usize,
     total: usize,
@@ -19,6 +25,10 @@ pub(super) fn checkpoint(
             return Err("Event detection cancelled.".into());
         }
         progress.report(index as u64, total.max(1) as u64);
+        #[cfg(test)]
+        if index > 0 && CANCEL_AFTER_PROGRESS.replace(false) {
+            cancel.store(true, Ordering::Relaxed);
+        }
     }
     Ok(())
 }

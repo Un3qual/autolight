@@ -149,7 +149,7 @@ fn selector(
         .flex()
         .flex_col()
         .gap(px(2.0))
-        .child(div().text_size(px(10.0)).child(label.to_owned()))
+        .child(crate::app::presentation::secondary_text().child(label.to_owned()))
         .child(
             Popover::new(key)
                 .open(view.menus.selector == Some(key))
@@ -196,9 +196,11 @@ pub fn controls(view: &Workspace, id: LayerId, cx: &mut Context<Workspace>) -> i
     let owner = cx.entity();
     let reset_owner = owner.clone();
     let numbers = |a, key, label, unit, b, key2, label2, unit2| {
+        // Thumbs extend eight pixels beyond each end of the track.
         div()
             .flex()
-            .gap(px(12.0))
+            .px(px(8.0))
+            .gap(px(18.0))
             .child(crate::controls::numeric_parameter::control(
                 a, key, label, unit, false, cx,
             ))
@@ -231,7 +233,15 @@ pub fn controls(view: &Workspace, id: LayerId, cx: &mut Context<Workspace>) -> i
         .flex()
         .flex_col()
         .gap(px(8.0))
-        .child(selector(view, id, Selector::Fft, "FFT size", cx))
+        .child(
+            div()
+                .flex()
+                .gap(px(12.0))
+                .child(selector(view, id, Selector::Fft, "FFT size", cx))
+                .when(editor.advanced, |el| {
+                    el.child(selector(view, id, Selector::Channel, "Channels", cx))
+                }),
+        )
         .child(frequencies)
         .child(levels)
         .child(
@@ -261,15 +271,13 @@ pub fn controls(view: &Workspace, id: LayerId, cx: &mut Context<Workspace>) -> i
                 }),
         )
         .when(editor.advanced, |panel| {
-            panel
-                .child(
-                    div()
-                        .flex()
-                        .gap(px(12.0))
-                        .child(selector(view, id, Selector::Window, "Window", cx))
-                        .child(selector(view, id, Selector::Overlap, "Overlap", cx)),
-                )
-                .child(selector(view, id, Selector::Channel, "Channels", cx))
+            panel.child(
+                div()
+                    .flex()
+                    .gap(px(12.0))
+                    .child(selector(view, id, Selector::Window, "Window", cx))
+                    .child(selector(view, id, Selector::Overlap, "Overlap", cx)),
+            )
         })
         .child(
             Button::new("spectrogram-reset")

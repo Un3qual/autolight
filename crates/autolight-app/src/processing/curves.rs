@@ -1,21 +1,33 @@
-//! Completed curves share one frozen producer stamp and optional numerical basis.
-use crate::document::results::descriptors::Basis;
-use autolight_analysis::signal_curve::SignalCurve;
+//! Numerical work shared by explicit scans and cached settings updates.
+use crate::document::{
+    provenance::events::EventSnapshot,
+    results::{curves::CurveSource, descriptors::EventSeriesInput},
+    settings::descriptors::Settings,
+};
+use autolight_analysis::{
+    beat_grid::BeatGrid,
+    energy_detection::methods,
+    signal_curve::SignalCurve,
+    signal_descriptors::{BalanceConfig, DensityConfig, density},
+};
 use std::sync::Arc;
 
 pub use crate::document::results::curves::CurveAnalysis;
-/// Numerical curve work shared by explicit scans and cached settings updates.
 #[derive(Clone)]
 pub enum Request {
     Strength(Arc<SignalCurve>),
     Energy {
-        features: Arc<autolight_analysis::energy_detection::methods::Profile>,
-        config: autolight_analysis::energy_detection::methods::Config,
-        grid: Option<autolight_analysis::beat_grid::BeatGrid>,
+        features: Arc<methods::Profile>,
+        config: methods::Config,
+        grid: Option<BeatGrid>,
     },
-    Descriptor {
-        basis: Basis,
-        settings: crate::document::settings::descriptors::Settings,
+    Density {
+        events: EventSnapshot,
+        config: DensityConfig,
+    },
+    Balance {
+        features: Arc<methods::Profile>,
+        config: BalanceConfig,
     },
 }
 impl Request {
@@ -23,7 +35,8 @@ impl Request {
         match self {
             Self::Strength(_) => "Spectral flux".into(),
             Self::Energy { config, .. } => config.description(),
-            Self::Descriptor { settings, .. } => settings.description(),
+            Self::Density { config, .. } => Settings::Density(*config).description(),
+            Self::Balance { config, .. } => Settings::Balance(*config).description(),
         }
     }
     pub fn equivalent(&self, other: &Self) -> bool {
@@ -42,15 +55,25 @@ impl Request {
                 },
             ) => Arc::ptr_eq(a, b) && ca == cb && ga == gb,
             (
-                Self::Descriptor {
-                    basis: a,
-                    settings: sa,
+                Self::Density {
+                    events: a,
+                    config: ca,
                 },
-                Self::Descriptor {
-                    basis: b,
-                    settings: sb,
+                Self::Density {
+                    events: b,
+                    config: cb,
                 },
-            ) => a.equivalent(b) && sa == sb,
+            ) => a.equivalent(b) && ca == cb,
+            (
+                Self::Balance {
+                    features: a,
+                    config: ca,
+                },
+                Self::Balance {
+                    features: b,
+                    config: cb,
+                },
+            ) => Arc::ptr_eq(a, b) && ca == cb,
             _ => false,
         }
     }
@@ -66,14 +89,28 @@ impl Request {
                 config,
                 grid,
             } => CurveAnalysis::from_features(features.clone(), *config, *grid, cancel)?,
-            Self::Descriptor { basis, settings } => {
-                return basis.derive(
-                    *settings,
-                    input.provenance(),
+            Self::Density { events, config } => CurveAnalysis {
+                audio_input: None,
+                curve: Arc::new(density(
+                    events.parent.events.times(),
                     input.audio.source.duration_seconds(),
+                    *config,
                     cancel,
-                );
-            }
+                )?),
+                source: CurveSource::Density {
+                    events: events.clone(),
+                    config: *config,
+                    series: Arc::new(EventSeriesInput::new(events)),
+                },
+            },
+            Self::Balance { features, config } => CurveAnalysis {
+                audio_input: None,
+                curve: Arc::new(features.balance(*config, cancel)?),
+                source: CurveSource::Balance {
+                    features: features.clone(),
+                    config: *config,
+                },
+            },
         };
         output.audio_input = Some(input.provenance());
         Ok(output)

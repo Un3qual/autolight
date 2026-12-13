@@ -93,6 +93,7 @@ impl Workspace {
 pub fn listen_control(
     view: &Workspace,
     id: LayerId,
+    path: &str,
     cx: &mut Context<Workspace>,
 ) -> impl IntoElement {
     let input = if id.kind() == LayerKind::Audio {
@@ -111,11 +112,7 @@ pub fn listen_control(
         .disabled(
             view.import.loading || (!view.can_listen_to(id) && view.audition_layer != Some(id)),
         )
-        .accessibility_label(format!(
-            "Listen to {} → {}",
-            view.input_path(id),
-            id.label()
-        ))
+        .accessibility_label(format!("Listen to {path}"))
         .tooltip("Listen to this audio layer")
         .on_click(cx.listener(move |v, _, _, cx| {
             if v.import.loading || !v.can_listen_to(id) {

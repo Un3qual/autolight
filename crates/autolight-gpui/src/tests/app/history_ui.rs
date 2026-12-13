@@ -436,7 +436,7 @@ fn history_ui_review_keeps_completed_nested_audio_and_derived_curves(cx: &mut Te
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             v.undo_cue(&UndoCue, w, cx);
-            assert_eq!(v.layers.name(p), p.label());
+            assert_eq!(v.layers.name(p), "Percussive audio");
             let restored = v.resolve_source(AudioInput::Layer(h)).unwrap();
             assert_eq!(restored.key, source.key);
             assert!(Arc::ptr_eq(&restored.source, &source.source));

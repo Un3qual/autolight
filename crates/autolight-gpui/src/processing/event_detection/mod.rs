@@ -4,6 +4,7 @@ mod workspace;
 #[cfg(test)]
 pub use crate::document::results::events::EventAnalysis;
 pub use crate::document::results::events::EventSource;
+#[cfg(test)]
 pub(crate) use crate::document::settings::events::Config;
 
 #[cfg(test)]

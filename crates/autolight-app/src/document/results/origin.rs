@@ -57,13 +57,10 @@ impl Computation {
         self.origin = origin.filter(|_| self.data.has_output()).map(|mut origin| {
             if let crate::document::results::ResultData::Curve(s) = &self.data
                 && let Some(o) = &s.output
-                && let crate::document::provenance::curves::CurveProducerSettings::Energy {
-                    grid,
-                    ..
-                } = o.producer
-                && origin.grid != grid
+                && let Some(energy) = o.energy()
+                && origin.grid != energy.grid
             {
-                Arc::make_mut(&mut origin).grid = grid;
+                Arc::make_mut(&mut origin).grid = energy.grid;
             }
             origin
         });

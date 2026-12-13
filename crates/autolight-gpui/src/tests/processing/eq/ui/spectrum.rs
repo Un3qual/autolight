@@ -458,13 +458,12 @@ fn eq_ui_switching_unlistened_eqs_resets_the_processed_spectrum(cx: &mut TestApp
 
 #[gpui_kit::test]
 fn eq_ui_inflight_spectrum_rejects_audio_source_and_seek_changes(cx: &mut TestAppContext) {
-    use crate::tests::support::Gate;
-    use crate::tests::support::Wait;
+    use crate::tests::support::gate_pair;
     for seek in [false, true] {
         let (view, cx, _) = setup(cx);
         let (_dir, eq) = add(&view, cx);
-        let gate = Arc::new(Gate::default());
-        let next_frame = Arc::new(Gate::default());
+        let (release, wait) = gate_pair();
+        let (release_next_frame, wait_next_frame) = gate_pair();
         cx.update(|_, cx| {
             view.update(cx, |v, cx| {
                 v.playback = autolight_playback::Playback::offline(
@@ -472,7 +471,7 @@ fn eq_ui_inflight_spectrum_rejects_audio_source_and_seek_changes(cx: &mut TestAp
                 );
                 v.playback.seek(0.75);
                 v.playback.set_playing(true);
-                v.eq_spectrum_source.gate = Some(Box::pin(Wait(gate.clone())));
+                v.eq_spectrum_source.gate = Some(wait);
                 v.sync_eq_spectrum_source(cx);
             })
         });
@@ -489,12 +488,12 @@ fn eq_ui_inflight_spectrum_rejects_audio_source_and_seek_changes(cx: &mut TestAp
                     v.sources
                         .set_original(2, v.sources.original_source().cloned().unwrap());
                 }
-                v.eq_spectrum_source.gate = Some(Box::pin(Wait(next_frame.clone())));
+                v.eq_spectrum_source.gate = Some(wait_next_frame);
                 v.sync_eq_spectrum_source(cx);
             });
             w.render_frame(cx);
         });
-        gate.release();
+        release();
         cx.run_until_parked();
         view.read_with(cx, |v, cx| {
             let (pre, post) = v.eq_spectrum_pair(eq, cx);
@@ -503,6 +502,6 @@ fn eq_ui_inflight_spectrum_rejects_audio_source_and_seek_changes(cx: &mut TestAp
                 "An old audio/seek frame must stay hidden: seek={seek}"
             );
         });
-        next_frame.release();
+        release_next_frame();
     }
 }

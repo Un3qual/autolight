@@ -2,7 +2,7 @@ use crate::layers::LayerLayout;
 use crate::{
     app::workspace::Workspace,
     layers::{LayerId, LayerKind},
-    processing::event_detection::{DetectorSettings, RegionMode},
+    processing::event_detection::{DetectorSettings, RegionMode, RegionSettings},
     tests::support::{install_region_steps as publish, setup},
 };
 use gpui_kit::{
@@ -73,13 +73,13 @@ fn regions_ui_attached_menus_and_mode_constraints(cx: &mut TestAppContext) {
     cx.update(|_w, cx| {
         view.update(cx, |v, cx| {
             let _e = v.numeric_controls_for(id).unwrap();
-            let DetectorSettings::Regions(s) = v.detector_settings(id).unwrap() else {
+            let DetectorSettings::Regions(s) = v.layers.detector_settings(id).unwrap() else {
                 panic!()
             };
             assert_eq!((s.mode, s.entry, s.exit), (RegionMode::Below, 50.0, 55.0));
             v.set_numeric_value(id, "entry", 70.0, cx);
             v.queue_live_update(id, true, cx).unwrap();
-            let DetectorSettings::Regions(s) = v.detector_settings(id).unwrap() else {
+            let DetectorSettings::Regions(s) = v.layers.detector_settings(id).unwrap() else {
                 panic!()
             };
             assert_eq!(s.exit, 70.0);
@@ -100,7 +100,7 @@ fn regions_ui_attached_menus_and_mode_constraints(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     view.read_with(cx, |v, _cx| {
-        let DetectorSettings::Regions(s) = v.detector_settings(id).unwrap() else {
+        let DetectorSettings::Regions(s) = v.layers.detector_settings(id).unwrap() else {
             panic!()
         };
         assert_eq!((s.mode, s.entry, s.exit), (RegionMode::Above, 70.0, 70.0));
@@ -497,7 +497,7 @@ fn regions_ui_live_motion_and_captured_id(cx: &mut TestAppContext) {
                     .as_ref()
                     .unwrap()
                     .settings,
-                v.detector_settings(id).unwrap()
+                v.layers.detector_settings(id).unwrap()
             );
             assert_eq!(v.layers.energy_result(&LayerId::Energy).unwrap().run, 1);
         });
@@ -512,7 +512,7 @@ fn regions_ui_live_motion_and_captured_id(cx: &mut TestAppContext) {
     );
     view.read_with(cx, |v, cx| {
         assert_eq!(v.layers.selected, copy);
-        assert_eq!(v.detector_settings(copy).unwrap(), desired);
+        assert_eq!(v.layers.detector_settings(copy).unwrap(), desired);
         assert_eq!(v.numeric_value(id, "entry", cx), 25.0);
     });
 }
@@ -528,7 +528,7 @@ fn regions_ui_pending_and_row_geometry(cx: &mut TestAppContext) {
             v.layers.move_before(copy, Some(id));
             v.select_layer(id, w, cx);
             v.jobs.gate = Some(Box::pin(std::future::pending()));
-            v.request_curve_events(id, DetectorSettings::Regions(Default::default()), cx)
+            v.set_and_submit_events(id, DetectorSettings::Regions(RegionSettings::default()), cx)
                 .unwrap();
         })
     });
@@ -581,18 +581,17 @@ fn regions_ui_pending_and_row_geometry(cx: &mut TestAppContext) {
 }
 
 fn cancelled_settings(cx: &mut TestAppContext, running: bool) {
-    use crate::tests::support::Gate;
-    use crate::tests::support::Wait;
+    use crate::tests::support::gate_pair;
     let (view, cx, _) = setup(cx);
     let id = add_regions(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     let old = cx.update(|w, cx| {
         view.update(cx, |v, cx| {
             v.select_event_at(id, 3.0 * v.viewport.pixels_per_second, w, cx);
             v.accept_event(w, cx);
             let old = v.layers.active_cues().unwrap().items()[0].clone();
             v.select_layer(id, w, cx);
-            v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
+            v.jobs.gate = Some(wait);
             if running {
                 v.set_region_mode(id, RegionMode::Below, w, cx);
             } else {
@@ -603,7 +602,7 @@ fn cancelled_settings(cx: &mut TestAppContext, running: bool) {
             old
         })
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     cx.update(|w, cx| {
         view.update(cx, |v, cx| {
@@ -643,7 +642,7 @@ fn cancelled_settings(cx: &mut TestAppContext, running: bool) {
                 .as_ref()
                 .unwrap()
                 .settings,
-            v.detector_settings(id).unwrap()
+            v.layers.detector_settings(id).unwrap()
         );
         assert_eq!(v.layers.energy_result(&LayerId::Energy).unwrap().run, 1);
     });

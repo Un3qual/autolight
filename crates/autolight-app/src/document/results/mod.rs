@@ -11,8 +11,7 @@ use crate::document::{
     provenance::audio::{AudioInputProvenance, SourceSnapshot},
 };
 use autolight_models::stem_separation::CompletedOperation;
-use curves::CurveAnalysis as EnergyAnalysis;
-use curves::CurveAnalysis as OnsetAnalysis;
+use curves::CurveAnalysis;
 use events::EventAnalysis;
 use sections::SectionAnalysis;
 use std::sync::Arc;
@@ -37,14 +36,9 @@ impl<T> Default for Completed<T> {
     }
 }
 impl<T> Completed<T> {
-    pub fn publish(&mut self, output: Option<T>) -> bool {
-        if let Some(output) = output {
-            self.output = Some(Arc::new(output));
-            self.run += 1;
-            true
-        } else {
-            false
-        }
+    pub fn publish(&mut self, output: T) {
+        self.output = Some(Arc::new(output));
+        self.run += 1;
     }
 }
 /// Immutable result node retained by the live document, workers, and history.
@@ -85,7 +79,7 @@ impl std::ops::Deref for AudioResult {
 pub enum ResultData {
     None,
     Beats(crate::document::results::beats::AnalysisState),
-    Curve(Completed<crate::document::results::curves::CurveAnalysis>),
+    Curve(Completed<CurveAnalysis>),
     Events(Completed<EventAnalysis>),
     Sections(Completed<SectionAnalysis>),
     Audio(AudioResult),
@@ -130,18 +124,23 @@ impl ResultData {
             (Self::Beats(s), Settings::Beat { offset_ms }) => {
                 s.output.is_some() && s.offset_seconds == f64::from(*offset_ms) / 1000.0
             }
-            (Self::Curve(s), Settings::None) => id.kind() == LayerKind::OnsetStrength && s.output.is_some(),
+            (Self::Curve(s), Settings::None) => {
+                id.kind() == LayerKind::OnsetStrength
+                    && s.output
+                        .as_ref()
+                        .is_some_and(|o| o.source.kind() == id.kind())
+            }
             (Self::Curve(s), Settings::Descriptor(c)) => {
-                s.output.as_ref().is_some_and(|o| matches!(&o.producer, crate::document::provenance::curves::CurveProducerSettings::Descriptor { settings, .. } if settings == c))
+                s.output.as_ref().and_then(|o| o.descriptor_settings()) == Some(*c)
             }
             (Self::Curve(s), Settings::Energy(c)) => s
                 .output
                 .as_ref()
-                .is_some_and(|o| matches!(&o.producer, crate::document::provenance::curves::CurveProducerSettings::Energy { config, grid } if config == c && *grid == recipe.grid)),
-            (Self::Events(s), Settings::Detector(c)) => s
-                .output
-                .as_ref()
-                .is_some_and(|o| *c == o.settings),
+                .and_then(|o| o.energy())
+                .is_some_and(|energy| energy.config == *c && energy.grid == recipe.grid),
+            (Self::Events(s), Settings::Detector(c)) => {
+                s.output.as_ref().is_some_and(|o| *c == o.settings)
+            }
             (Self::Sections(s), Settings::Sections(c)) => {
                 s.output.as_ref().is_some_and(|o| o.settings == *c)
             }
@@ -181,19 +180,26 @@ impl ResultData {
 }
 
 macro_rules! result_accessors {
-    ($read:ident, $(#[$write_attr:meta])* $write:ident, $variant:ident, $ty:ty, $id:ident, $matches:expr $(; $(#[$attr:meta])* $iter:ident)?) => {
-        impl crate::document::layers::Layers {
-            pub fn $read(&self, $id: &LayerId) -> Option<&$ty> {
+    ($read:ident $(=> $(#[$write_attr:meta])* $vis:vis $write:ident )?, $variant:ident, $ty:ty, $id:ident, $matches:expr $(; $(#[$attr:meta])* $iter:ident)?) => {
+        impl crate::document::layers::Record {
+            pub(crate) fn $read(&self) -> Option<&$ty> {
+                let $id = &self.id;
                 if !$matches {
                     return None;
                 }
-                match &self.record(*$id)?.computation.data {
+                match &self.computation.data {
                     ResultData::$variant(result) => Some(result),
                     _ => None,
                 }
             }
+        }
+        impl crate::document::layers::Layers {
+            pub fn $read(&self, $id: &LayerId) -> Option<&$ty> {
+                self.record(*$id)?.$read()
+            }
+            $(
             $(#[$write_attr])*
-            pub fn $write(&mut self, $id: &LayerId) -> Option<&mut $ty> {
+            $vis fn $write(&mut self, $id: &LayerId) -> Option<&mut $ty> {
                 if !$matches {
                     return None;
                 }
@@ -202,75 +208,53 @@ macro_rules! result_accessors {
                     _ => None,
                 }
             }
+            )?
             $(
             $(#[$attr])*
             pub fn $iter(&self) -> impl Iterator<Item = (&LayerId, &$ty)> {
-                self.records().iter().filter_map(|r| {
-                    let $id = &r.header.id;
-                    if !$matches {
-                        return None;
-                    }
-                    match &r.computation.data {
-                        ResultData::$variant(result) => Some(($id, result)),
-                        _ => None,
-                    }
-                })
+                self.records().iter().filter_map(|r| Some((&r.id, r.$read()?)))
             }
             )?
         }
     };
 }
+#[cfg(any(test, feature = "test-support"))]
 result_accessors!(
-    energy_result,
-    #[cfg(any(test, feature = "test-support"))] energy_result_mut,
-    Curve,
-    Completed<EnergyAnalysis>,
-    id,
-    id.kind() == LayerKind::Energy; #[cfg(any(test, feature = "test-support"))] energy_results
+    energy_result => pub energy_result_mut,
+    Curve, Completed<CurveAnalysis>, id, id.kind() == LayerKind::Energy; energy_results
+);
+#[cfg(any(test, feature = "test-support"))]
+result_accessors!(
+    onset_strength_result => pub onset_strength_result_mut,
+    Curve, Completed<CurveAnalysis>, id, id.kind() == LayerKind::OnsetStrength; onset_strength_results
 );
 result_accessors!(
-    onset_strength_result,
-    #[cfg(any(test, feature = "test-support"))] onset_strength_result_mut,
-    Curve,
-    Completed<OnsetAnalysis>,
-    id,
-    id.kind() == LayerKind::OnsetStrength; onset_strength_results
-);
-result_accessors!(
-    events_result,
-    events_result_mut,
+    events_result =>
+    pub events_result_mut,
     Events,
     Completed<EventAnalysis>,
     id,
     id.kind().is_event_processor(); #[cfg(any(test, feature = "test-support"))] events_results
 );
 result_accessors!(
-    sections_result,
-    sections_result_mut,
+    sections_result =>
+    pub sections_result_mut,
     Sections,
     Completed<SectionAnalysis>,
     id,
     id.kind() == LayerKind::Sections; sections_results
 );
 result_accessors!(
-    descriptors_result,
-    descriptors_result_mut,
-    Curve,
-    Completed<crate::document::results::curves::CurveAnalysis>,
-    id,
-    id.kind().is_descriptor()
-);
-result_accessors!(
-    analysis_result,
-    analysis_result_mut,
+    analysis_result =>
+    pub analysis_result_mut,
     Beats,
     crate::document::results::beats::AnalysisState,
     id,
     matches!(id.kind(), LayerKind::Beats | LayerKind::Downbeats); analysis_results
 );
 result_accessors!(
-    hpss_result,
-    #[cfg(any(test, feature = "test-support"))] hpss_result_mut,
+    hpss_result =>
+    #[cfg(any(test, feature = "test-support"))] pub hpss_result_mut,
     Audio,
     AudioResult,
     id,
@@ -278,19 +262,18 @@ result_accessors!(
 );
 result_accessors!(
     stems_result,
-    stems_result_mut,
     Audio,
     AudioResult,
     id,
     id.kind() == LayerKind::Stem; stems_results
 );
 result_accessors!(
-    filters_result,
-    filters_result_mut,
+    filters_result =>
+    pub filters_result_mut,
     Audio,
     AudioResult,
     id,
     id.kind() == LayerKind::FrequencyFilter; #[cfg(any(test, feature = "test-support"))] filters_results
 );
 
-result_accessors!(curve_result, curve_result_mut, Curve, crate::document::results::Completed<crate::document::results::curves::CurveAnalysis>, id, id.kind().output_type() == crate::document::layers::SignalType::Curve; curve_results);
+result_accessors!(curve_result => pub(crate) curve_result_mut, Curve, Completed<CurveAnalysis>, id, id.kind().output_type() == crate::document::layers::SignalType::Curve; curve_results);

@@ -19,39 +19,27 @@ pub struct Layers {
     next_instance: u64,
     pub(super) annotation_layer: Option<LayerId>,
 }
+fn new_record(id: LayerId, parent: Option<LayerId>) -> super::Record {
+    super::Record::new(Layer {
+        id,
+        parent,
+        input_revision: 0,
+        color: id.color(),
+        visible: true,
+        collapsed: false,
+        height: None,
+    })
+}
+
 impl Default for Layers {
     fn default() -> Self {
         Self {
             #[cfg(any(test, feature = "test-support"))]
             row_builds: Default::default(),
-            items: [
-                LayerId::Audio,
-                LayerId::Beats,
-                LayerId::Downbeats,
-                LayerId::OnsetStrength,
-                LayerId::Events,
-                LayerId::Energy,
-                LayerId::Changes,
-                LayerId::Sections,
-                LayerId::Annotations,
-            ]
-            .map(|id| {
-                super::Record::new(Layer {
-                    id,
-                    parent: match id {
-                        LayerId::Events => Some(LayerId::OnsetStrength),
-                        LayerId::Changes => Some(LayerId::Energy),
-                        LayerId::Audio | LayerId::Annotations => None,
-                        _ => Some(LayerId::Audio),
-                    },
-                    input_revision: 0,
-                    color: id.color(),
-                    visible: true,
-                    collapsed: false,
-                    height: None,
-                })
-            })
-            .to_vec(),
+            items: vec![
+                new_record(LayerId::Audio, None),
+                new_record(LayerId::Annotations, None),
+            ],
             selected: LayerId::Annotations,
             event: None,
             next_instance: 1,
@@ -60,6 +48,27 @@ impl Default for Layers {
     }
 }
 impl Layers {
+    /// Populated project for processing and layout tests.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_analysis() -> Self {
+        let mut layers = Self::default();
+        let audio = Some(LayerId::Audio);
+        // Place the analysis subtree between the audio and annotation rows.
+        layers.items.splice(
+            1..1,
+            [
+                new_record(LayerId::Beats, audio),
+                new_record(LayerId::Downbeats, audio),
+                new_record(LayerId::OnsetStrength, audio),
+                new_record(LayerId::Events, Some(LayerId::OnsetStrength)),
+                new_record(LayerId::Energy, audio),
+                new_record(LayerId::Changes, Some(LayerId::Energy)),
+                new_record(LayerId::Sections, audio),
+            ],
+        );
+        layers
+    }
+
     pub fn same_document(&self, other: &Self) -> bool {
         self.items == other.items
     }
@@ -101,18 +110,10 @@ impl Layers {
         }
         Ok(())
     }
-    fn new_layer(&mut self, kind: LayerKind, parent: Option<LayerId>) -> super::Record {
+    fn allocate_id(&mut self, kind: LayerKind) -> LayerId {
         let id = LayerId::new(kind, self.next_instance);
         self.next_instance += 1;
-        super::Record::new(Layer {
-            id,
-            parent,
-            input_revision: 0,
-            color: id.color(),
-            visible: true,
-            collapsed: false,
-            height: None,
-        })
+        id
     }
     pub fn add(&mut self, kind: LayerKind) -> Result<LayerId, String> {
         let parent = if kind.input_type() == Some(SignalType::Audio) {
@@ -141,22 +142,12 @@ impl Layers {
             .map(|id| {
                 self.items
                     .iter()
-                    .find(|l| l.id == id)
+                    .position(|l| l.id == id)
                     .ok_or("Parent layer no longer exists")
             })
             .transpose()?;
-        if !kind.accepts_parent(parent.map(|l| l.id.kind())) {
-            return Err(if kind == LayerKind::Audio {
-                "Original audio views must stay at root"
-            } else if kind == LayerKind::Regions {
-                "Regions requires a curve parent"
-            } else if kind == LayerKind::Events {
-                "Events requires a curve parent"
-            } else if kind == LayerKind::Changes {
-                "Changes requires an Energy parent"
-            } else {
-                "This layer requires an audio parent"
-            });
+        if !kind.accepts_parent(at.parent.map(LayerId::kind)) {
+            return Err(kind.parent_error());
         }
         if let Some(before) = at.before {
             let i = self
@@ -168,24 +159,29 @@ impl Layers {
                 return Err("The insertion target must be a sibling");
             }
             Ok(i)
-        } else if let Some(parent) = at.parent {
-            self.subtree_range(parent)
-                .map(|r| r.end)
-                .ok_or("Parent layer no longer exists")
+        } else if let Some(start) = parent {
+            Ok(self.subtree_end(start))
         } else {
             Ok(self.items.len())
         }
     }
     pub fn insert(&mut self, kind: LayerKind, at: Placement) -> Result<LayerId, &'static str> {
         let index = self.placement_index(kind, at)?;
-        let layer = self.new_layer(kind, at.parent);
-        let id = layer.id;
+        let id = self.allocate_id(kind);
+        let mut layer = new_record(id, at.parent);
+        // Keep stable job identities independent of the visible name.
+        if !self.items.iter().any(|r| r.id.kind() == kind) {
+            layer.name = Some(kind.title().into());
+        }
         self.items.insert(index, layer);
         Ok(id)
     }
     fn subtree_range(&self, id: LayerId) -> Option<std::ops::Range<usize>> {
         let start = self.items.iter().position(|l| l.id == id)?;
-        let mut members = HashSet::from([id]);
+        Some(start..self.subtree_end(start))
+    }
+    fn subtree_end(&self, start: usize) -> usize {
+        let mut members = HashSet::from([self.items[start].id]);
         let mut end = start + 1;
         while let Some(layer) = self.items.get(end) {
             if !layer.parent.is_some_and(|p| members.contains(&p)) {
@@ -194,22 +190,23 @@ impl Layers {
             members.insert(layer.id);
             end += 1;
         }
-        Some(start..end)
+        end
     }
     pub fn subtree_ids(&self, id: LayerId) -> Vec<LayerId> {
         self.subtree_range(id)
             .map_or_else(Vec::new, |r| self.items[r].iter().map(|l| l.id).collect())
     }
     pub fn binding(&self, id: LayerId) -> Option<InputBinding> {
-        self.items
-            .iter()
-            .find(|l| l.id == id)
-            .map(|l| InputBinding {
-                parent: l.parent,
-                revision: l.input_revision,
-            })
+        Some(self.record(id)?.binding())
     }
     pub fn validate_move(&self, id: LayerId, at: Placement) -> Result<(), &'static str> {
+        self.move_indices(id, at).map(|_| ())
+    }
+    fn move_indices(
+        &self,
+        id: LayerId,
+        at: Placement,
+    ) -> Result<(std::ops::Range<usize>, usize), &'static str> {
         let range = self.subtree_range(id).ok_or("Layer no longer exists")?;
         if at
             .parent
@@ -217,40 +214,55 @@ impl Layers {
         {
             return Err("A layer cannot be placed inside itself or its descendants");
         }
-        self.placement_index(id.kind(), at)?;
-        if at.before != Some(id)
-            && at
-                .before
-                .is_some_and(|p| self.items[range.clone()].iter().any(|l| l.id == p))
-        {
-            return Err("The insertion target is inside the moved branch");
-        }
+        let target = self.placement_index(id.kind(), at)?;
         if self.items[range.start].parent != at.parent
             && self.items[range.start].input_revision == u64::MAX
         {
             return Err("Layer input revision exhausted");
         }
-        Ok(())
+        Ok((range, target))
     }
+
+    /// Project the drop and reveal its ancestors using only copyable layout data.
+    pub fn preview_move(
+        &self,
+        id: LayerId,
+        at: Placement,
+    ) -> Result<Vec<(Layer, usize)>, &'static str> {
+        let (range, target) = self.move_indices(id, at)?;
+        let mut headers: Vec<_> = self.items.iter().map(|r| r.header).collect();
+        if headers[range.start].parent != at.parent {
+            headers[range.start].parent = at.parent;
+            headers[range.start].input_revision += 1;
+        }
+        rotate_branch(&mut headers, range, target);
+        let mut reveal = at.parent;
+        for layer in headers.iter_mut().rev() {
+            if reveal.is_none() {
+                break;
+            }
+            if Some(layer.id) == reveal {
+                layer.visible = true;
+                layer.collapsed = false;
+                reveal = layer.parent;
+            }
+        }
+        Ok(Self::visible_headers(headers))
+    }
+
     pub fn move_subtree(&mut self, id: LayerId, at: Placement) -> Result<MoveEffect, &'static str> {
-        self.validate_move(id, at)?;
+        let (range, target) = self.move_indices(id, at)?;
         if at.before == Some(id) {
             return Ok(MoveEffect {
                 parent_changed: false,
             });
         }
-        let range = self.subtree_range(id).ok_or("Layer no longer exists")?;
-        let target = self.placement_index(id.kind(), at)?;
         let parent_changed = self.items[range.start].parent != at.parent;
         self.items[range.start].header.parent = at.parent;
         if parent_changed {
             self.items[range.start].header.input_revision += 1;
         }
-        if target >= range.end {
-            self.items[range.start..target].rotate_left(range.len());
-        } else if target < range.start {
-            self.items[target..range.end].rotate_right(range.len());
-        }
+        rotate_branch(&mut self.items, range, target);
         Ok(MoveEffect { parent_changed })
     }
     #[cfg(any(test, feature = "test-support"))]
@@ -272,7 +284,10 @@ impl Layers {
                 **cues = cues.fork();
             }
             let old = layer.id;
-            layer.header.id = self.new_layer(old.kind(), layer.parent).id;
+            layer.header.id = self.allocate_id(old.kind());
+            if layer.name.as_deref() == Some(old.title()) {
+                layer.name = None;
+            }
             if let Some(parent) = layer.parent.and_then(|p| remap.get(&p).copied()) {
                 layer.header.parent = Some(parent);
                 // Retained results carry the old binding revision. Keep later moves
@@ -317,9 +332,12 @@ impl Layers {
         removed
     }
     pub fn visible_layers(&self) -> Vec<(Layer, usize)> {
+        Self::visible_headers(self.items.iter().map(|r| r.header))
+    }
+    fn visible_headers(headers: impl IntoIterator<Item = Layer>) -> Vec<(Layer, usize)> {
         let mut ancestors: Vec<(LayerId, bool)> = Vec::new();
         let mut visible = Vec::new();
-        for layer in &self.items {
+        for layer in headers {
             while ancestors.last().map(|p| p.0) != layer.parent {
                 if ancestors.pop().is_none() {
                     break;
@@ -327,7 +345,7 @@ impl Layers {
             }
             let hidden = ancestors.last().is_some_and(|p| p.1) || !layer.visible;
             if !hidden {
-                visible.push((layer.header, ancestors.len()));
+                visible.push((layer, ancestors.len()));
             }
             ancestors.push((layer.id, hidden || layer.collapsed));
         }
@@ -396,5 +414,13 @@ impl Layers {
                 before,
             },
         );
+    }
+}
+
+fn rotate_branch<T>(items: &mut [T], range: std::ops::Range<usize>, target: usize) {
+    if target >= range.end {
+        items[range.start..target].rotate_left(range.len());
+    } else if target < range.start {
+        items[target..range.end].rotate_right(range.len());
     }
 }

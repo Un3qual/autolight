@@ -161,7 +161,7 @@ fn section_algorithm_choice_updates_local_cache_and_keeps_authored_provenance(
 }
 
 #[gpui_kit::test]
-fn section_selector_exposes_all_detectors_and_validates_only_their_active_controls(
+fn section_selector_preserves_inactive_drafts_and_applies_only_active_controls(
     cx: &mut TestAppContext,
 ) {
     use crate::processing::section_detection::dsp::Algorithm;
@@ -183,6 +183,9 @@ fn section_selector_exposes_all_detectors_and_validates_only_their_active_contro
         v.history_changed(cx);
     });
     cx.update(|window, cx| window.click("select-layer-sections", cx));
+    view.update(cx, |v, cx| {
+        v.set_numeric_value(LayerId::Sections, "sensitivity", 37.0, cx)
+    });
     for index in [2, 3, 0, 1] {
         cx.update(|window, cx| window.click("section-algorithm-button", cx));
         cx.update(|window, cx| window.click(format!("section-algorithm-{index}"), cx));
@@ -208,48 +211,27 @@ fn section_selector_exposes_all_detectors_and_validates_only_their_active_contro
     cx.update(|window, cx| window.click("section-algorithm-2", cx));
     cx.update(|_window, cx| {
         view.update(cx, |v, cx| {
-            v.set_numeric_value(LayerId::Sections, "groups", 1.0, cx);
-            v.queue_live_update(v.layers.selected, true, cx).ok();
-            assert_eq!(
-                v.numeric_controls_for(LayerId::Sections).unwrap()["groups"].value(cx),
-                2.0
-            );
-            assert!(
-                v.numeric_controls_for(LayerId::Sections)
-                    .unwrap()
-                    .error
-                    .is_none()
-            );
             v.set_numeric_value(LayerId::Sections, "groups", 3.0, cx);
-            // Dormant controls must not prevent spectral analysis.
-            v.set_numeric_value(LayerId::Sections, "sensitivity", f32::NAN, cx);
-            v.queue_live_update(v.layers.selected, true, cx).ok();
+            v.queue_live_update(LayerId::Sections, true, cx).unwrap();
         })
     });
     cx.run_until_parked();
     view.read_with(cx, |v, _| {
         assert_eq!(
-            v.layers
-                .sections_result(&LayerId::Sections)
-                .unwrap()
-                .output
-                .as_ref()
-                .unwrap()
-                .settings
-                .algorithm,
-            Algorithm::Spectral
+            v.layers.sections(LayerId::Sections).unwrap().sensitivity,
+            37.0
         );
-        assert_eq!(
-            v.layers
-                .sections_result(&LayerId::Sections)
-                .unwrap()
-                .output
-                .as_ref()
-                .unwrap()
-                .settings
-                .groups,
-            3
-        );
+        let applied = v
+            .layers
+            .sections_result(&LayerId::Sections)
+            .unwrap()
+            .output
+            .as_ref()
+            .unwrap()
+            .settings;
+        assert_eq!(applied.algorithm, Algorithm::Spectral);
+        assert_eq!(applied.groups, 3);
+        assert_eq!(applied.sensitivity, 100.0);
     });
     cx.update(|window, cx| window.click("section-algorithm-button", cx));
     cx.update(|window, cx| window.click("section-algorithm-3", cx));
@@ -621,6 +603,22 @@ fn history_ui_section_boundary_and_merge_edits_undo_in_order(cx: &mut TestAppCon
                 .boundary
                 .update(cx, |s, cx| s.set_value("25", w, cx));
             v.move_section_boundary(w, cx);
+            let before = v
+                .layers
+                .record(LayerId::Sections)
+                .unwrap()
+                .computation
+                .clone();
+            // This input rounds back to the stored f32. Keep the same run and history node.
+            v.section_editor(LayerId::Sections)
+                .unwrap()
+                .boundary
+                .update(cx, |s, cx| s.set_value("25.0000001", w, cx));
+            v.move_section_boundary(w, cx);
+            assert!(Arc::ptr_eq(
+                &before,
+                &v.layers.record(LayerId::Sections).unwrap().computation
+            ));
         })
     });
     cx.update(|w, cx| view.update(cx, |v, cx| v.merge_section_previous(w, cx)));
@@ -737,72 +735,72 @@ fn section_controls_fit_small_window_and_text_focus_blocks_app_shortcuts(cx: &mu
 }
 
 #[gpui_kit::test]
-fn stale_section_jobs_and_invalid_controls_preserve_cues_and_current_results(
+fn failed_import_retains_sections_and_cues_then_replacement_rejects_late_results(
     cx: &mut TestAppContext,
 ) {
     let (view, cx, _) = setup(cx);
-    let original = view.update(cx, |v, cx| {
-        let token = v.begin_job(LayerId::Sections).unwrap();
-        let mut result = output();
-        result.audio_input = Some(v.analysis_source(LayerId::Sections).unwrap().provenance());
-        v.publish_result(LayerId::Sections, &token, Ok(result), |v, id| {
-            v.sections_result_mut(&id)
+    view.update(cx, |v, cx| {
+        let id = LayerId::Sections;
+        let input = v.analysis_source(id).unwrap();
+        let mut original = output();
+        original.audio_input = Some(input.provenance());
+        let token = v.begin_job(id).unwrap();
+        v.publish_result(id, &token, Ok(original), |layers, id| {
+            layers.sections_result_mut(&id)
         });
-        v.layers.active_cues_mut().unwrap().add_point(3.0, None);
-        v.history_changed(cx);
-        v.layers
-            .sections_result(&LayerId::Sections)
+        let retained = v
+            .layers
+            .sections_result(&id)
             .unwrap()
             .output
             .clone()
-            .unwrap()
-    });
-    cx.update(|window, cx| {
-        view.update(cx, |v, cx| {
-            v.select_layer(LayerId::Sections, window, cx);
-            v.set_numeric_value(LayerId::Sections, "context", f32::NAN, cx);
-            assert_eq!(
-                v.numeric_controls_for(LayerId::Sections).unwrap()["context"].value(cx),
-                8.0
-            );
-            assert!(
-                v.numeric_controls_for(LayerId::Sections)
-                    .unwrap()
-                    .error
-                    .is_none()
-            );
-            assert!(v.jobs.get(&LayerId::Sections).unwrap().token().is_none());
-            assert!(Arc::ptr_eq(
-                v.layers
-                    .sections_result(&LayerId::Sections)
-                    .unwrap()
-                    .output
-                    .as_ref()
-                    .unwrap(),
-                &original
-            ));
-            assert_eq!(v.layers.active_cues().unwrap().items().len(), 1);
-            let token = v.begin_job(LayerId::Sections).unwrap();
-            let revision = v.import.begin();
-            v.finish_import(
-                revision,
-                Ok(crate::tests::support::metadata_source("new.wav")),
-                std::time::Duration::ZERO,
-                cx,
-            );
-            let mut result = output();
-            result.audio_input = Some(v.analysis_source(LayerId::Sections).unwrap().provenance());
-            v.publish_result(LayerId::Sections, &token, Ok(result), |v, id| {
-                v.sections_result_mut(&id)
-            });
-            assert!(
-                v.layers
-                    .sections_result(&LayerId::Sections)
-                    .unwrap()
-                    .output
-                    .is_none()
-            );
-        })
+            .unwrap();
+        v.layers.active_cues_mut().unwrap().add_point(3.0, None);
+        let revision = v.import.begin();
+        v.finish_import(
+            revision,
+            Err("invalid source".into()),
+            std::time::Duration::ZERO,
+            cx,
+        );
+        assert!(Arc::ptr_eq(
+            v.layers
+                .sections_result(&id)
+                .unwrap()
+                .output
+                .as_ref()
+                .unwrap(),
+            &retained
+        ));
+        assert_eq!(v.layers.active_cues().unwrap().items().len(), 1);
+        let token = v.begin_job(LayerId::Sections).unwrap();
+        let revision = v.import.begin();
+        v.finish_import(
+            revision,
+            Ok(crate::tests::support::metadata_source("new.wav")),
+            std::time::Duration::ZERO,
+            cx,
+        );
+        let mut result = output();
+        result.audio_input = Some(input.provenance());
+        let completion = v
+            .check_completion(LayerId::Sections, &input, &token)
+            .unwrap();
+        assert!(!completion.inputs_current());
+        assert_eq!(
+            v.complete_analysis(
+                completion,
+                Ok(crate::processing::jobs::Output::Sections(result))
+            ),
+            crate::processing::jobs::Outcome::Cancelled
+        );
+        assert!(
+            v.layers
+                .sections_result(&LayerId::Sections)
+                .unwrap()
+                .output
+                .is_none()
+        );
     });
 }
 

@@ -147,7 +147,7 @@ impl Jobs {
         revision: u64,
     ) -> Option<Arc<AtomicBool>> {
         self.get_mut(&id)?
-            .begin_with(Some(origin), revision, Some(request))
+            .begin_with(origin, revision, Some(request))
     }
     pub fn queued_current(&self, id: LayerId, revision: Revision, token: &Arc<AtomicBool>) -> bool {
         self.epoch == revision.epoch

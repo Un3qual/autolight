@@ -1,8 +1,7 @@
 use crate::{
     app::workspace::Workspace,
     layers::{LayerId, LayerKind},
-    processing::event_detection::BeatFilterSettings,
-    tests::support::{Gate, Wait, import_tone, setup},
+    tests::support::{gate_pair, import_tone, setup},
 };
 use autolight_analysis::signal_curve::SignalCurve;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext, test::TestWindowExt};
@@ -98,10 +97,10 @@ fn loading_indicators_quick_slider_update_never_flashes(cx: &mut TestAppContext)
 fn loading_indicators_slow_job_reveals_progress_without_a_progress_change(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
     let id = filter(&view, cx);
-    let gate = Arc::new(Gate::default());
+    let (release, wait) = gate_pair();
     view.update(cx, |v, cx| {
-        v.jobs.gate = Some(Box::pin(Wait(gate.clone())));
-        v.request_event_filter(id, Default::default(), cx).unwrap();
+        v.jobs.gate = Some(wait);
+        v.submit_events(id, cx).unwrap();
     });
     cx.run_until_parked();
     cx.executor().advance_clock(Duration::from_millis(100));
@@ -149,7 +148,7 @@ fn loading_indicators_slow_job_reveals_progress_without_a_progress_change(cx: &m
                 .load(std::sync::atomic::Ordering::Relaxed)
         );
     });
-    gate.release();
+    release();
     cx.run_until_parked();
     cx.update(|w, cx| {
         w.render_frame(cx);
@@ -162,28 +161,21 @@ fn loading_indicators_slow_job_reveals_progress_without_a_progress_change(cx: &m
 fn loading_indicators_replaced_job_cannot_reveal_new_job_early(cx: &mut TestAppContext) {
     let (view, cx, _) = setup(cx);
     let id = filter(&view, cx);
-    let old = Arc::new(Gate::default());
+    let (release_old, wait_old) = gate_pair();
     view.update(cx, |v, cx| {
-        v.jobs.gate = Some(Box::pin(Wait(old.clone())));
-        v.request_event_filter(id, Default::default(), cx).unwrap();
+        v.jobs.gate = Some(wait_old);
+        v.submit_events(id, cx).unwrap();
     });
     cx.run_until_parked();
     cx.executor().advance_clock(Duration::from_millis(100));
     cx.run_until_parked();
-    let new = Arc::new(Gate::default());
+    let (release_new, wait_new) = gate_pair();
     view.update(cx, |v, cx| {
-        v.jobs.gate = Some(Box::pin(Wait(new.clone())));
-        v.request_event_filter(
-            id,
-            BeatFilterSettings {
-                minimum_strength_percent: 75.0,
-                ..Default::default()
-            },
-            cx,
-        )
-        .unwrap();
+        v.jobs.gate = Some(wait_new);
+        v.layers.detector_mut(id).unwrap().minimum_strength = 75.0;
+        v.submit_events(id, cx).unwrap();
     });
-    old.release();
+    release_old();
     cx.run_until_parked();
     cx.executor().advance_clock(Duration::from_millis(60));
     cx.run_until_parked();
@@ -201,6 +193,6 @@ fn loading_indicators_replaced_job_cannot_reveal_new_job_early(cx: &mut TestAppC
         w.render_frame(cx);
         assert!(w.try_find(format!("processing-row-{}", id.key())).is_some());
     });
-    new.release();
+    release_new();
     cx.run_until_parked();
 }

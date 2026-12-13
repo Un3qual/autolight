@@ -247,7 +247,7 @@ fn annotation_browser_virtualizes_caches_and_keeps_last_row_reachable_at_minimum
     });
     cx.update(|w, cx| view.update(cx, |v, cx| v.open_annotation_row(4999, w, cx)));
     cx.run_until_parked();
-    let inspector = view.read_with(cx, |v, _| v.inspector_bounds);
+    let inspector = cx.update(|w, _| w.find("inspector-pane").bounds());
     cx.update(|w, _| {
         let last = w.find(row(LayerId::Annotations, 5000)).bounds();
         let list = w.find("annotation-list").bounds();

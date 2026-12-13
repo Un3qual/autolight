@@ -22,7 +22,14 @@ fn isolated(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestConte
     cx.update(gpui_kit::init);
     let mut model = None;
     let (_, cx) = cx.add_window_view(|w, cx| {
-        let workspace = cx.new(|cx| Workspace::new(w, cx, Preferences::at(None)));
+        let workspace = cx.new(|cx| {
+            Workspace::with_layers(
+                w,
+                cx,
+                Preferences::at(None),
+                crate::layers::Layers::with_analysis(),
+            )
+        });
         model = Some(workspace.clone());
         let panel = cx.new(|_| InspectorOnly(workspace));
         gpui_kit::base::Root::new(panel, w, cx)
@@ -431,7 +438,14 @@ fn appearance(cx: &mut TestAppContext) {
         cx.update(gpui_kit::init);
         let mut model = None;
         let (_, w) = cx.add_window_view(|w, cx| {
-            let view = cx.new(|cx| Workspace::new(w, cx, Preferences::at(None)));
+            let view = cx.new(|cx| {
+                Workspace::with_layers(
+                    w,
+                    cx,
+                    Preferences::at(None),
+                    crate::layers::Layers::with_analysis(),
+                )
+            });
             let id = view.update(cx, |v, cx| {
                 let source = metadata_source("display.wav");
 

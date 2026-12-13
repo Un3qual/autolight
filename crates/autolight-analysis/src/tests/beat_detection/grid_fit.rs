@@ -169,3 +169,22 @@ fn silence_short_invalid_and_irregular_outputs_are_rejected() {
         assert!(fit_grid(&beats, &[], 40.0).is_err());
     }
 }
+
+#[test]
+fn detection_rejects_malformed_model_events_but_keeps_short_valid_tracks() {
+    use crate::beat_detection::Detection;
+    for events in [
+        vec![f32::NAN],
+        vec![-0.1],
+        vec![2.1],
+        vec![0.5, 0.5],
+        vec![1.0, 0.5],
+    ] {
+        assert!(Detection::from_events(events.clone(), vec![], 2.0).is_err());
+        assert!(Detection::from_events(vec![], events, 2.0).is_err());
+    }
+    let result = Detection::from_events(vec![0.0, 1.0, 2.0], vec![0.0], 2.0).unwrap();
+    assert_eq!(result.beats, [0.0, 1.0, 2.0]);
+    assert_eq!(result.downbeats, [0.0]);
+    assert!(result.grid.is_err());
+}

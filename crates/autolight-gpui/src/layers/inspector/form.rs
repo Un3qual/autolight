@@ -147,12 +147,12 @@ pub(crate) fn inspector_controls(
         return frame.child(
             row()
                 .child("Model")
-                .child(crate::processing::stem_separation::ui::selector(
-                    view, true, cx,
+                .child(crate::processing::stem_separation::ui::model_selector(
+                    view, cx,
                 ))
                 .child("Stem")
-                .child(crate::processing::stem_separation::ui::selector(
-                    view, false, cx,
+                .child(crate::processing::stem_separation::ui::output_selector(
+                    view, cx,
                 )),
         );
     }

@@ -39,6 +39,8 @@ pub struct Metrics {
     #[cfg(test)]
     pub layer_preview_builds: usize,
     #[cfg(test)]
+    pub region_choice_builds: usize,
+    #[cfg(test)]
     pub waveform_peak_visits: std::collections::HashMap<crate::layers::LayerId, usize>,
     #[cfg(test)]
     pub lane_geometry_visits: std::collections::HashMap<crate::layers::LayerId, usize>,

@@ -124,7 +124,7 @@ fn direct_section_results_store_canonical_settings_and_reuse_scores() {
 
 #[test]
 fn document_clones_share_completed_nodes_but_keep_authored_edits_independent() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let saved = layers.clone();
     layers.selected = LayerId::Audio;
     layers.event = Some(EventSelection::single(LayerId::Events, 1, 0));
@@ -164,7 +164,7 @@ fn borrowed_numeric_fields_preserve_display_units_rounding_and_scale() {
 
 #[test]
 fn authored_settings_edits_preserve_inactive_values_and_report_noops() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let saved = layers.clone();
     assert!(!layers.edit_settings(LayerId::Energy, |_| {}));
     assert!(layers.edit_settings(LayerId::Energy, |settings| {
@@ -194,7 +194,7 @@ fn authored_settings_edits_preserve_inactive_values_and_report_noops() {
 
 #[test]
 fn appearance_and_label_edits_keep_completed_identity_and_snapshot_values() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let saved = layers.clone();
     let mut appearance = *layers.appearance(LayerId::Audio).unwrap();
     assert!(!layers.set_appearance(LayerId::Audio, appearance));
@@ -215,7 +215,7 @@ fn appearance_and_label_edits_keep_completed_identity_and_snapshot_values() {
 
 #[test]
 fn import_offset_updates_visit_beats_in_record_order_and_keep_snapshots_independent() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     for i in 0..128 {
         layers
             .add(if i % 2 == 0 {

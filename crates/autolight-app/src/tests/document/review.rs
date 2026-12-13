@@ -12,7 +12,7 @@ use crate::document::{
     selection::EventSelection,
 };
 use autolight_analysis::{
-    event_detection::{DetectedEvents, DetectorSettings, EventKind},
+    event_detection::{DetectedEvents, DetectorSettings, EventKind, PeakSettings, RegionSettings},
     signal_curve::SignalCurve,
 };
 use std::{path::Path, sync::Arc};
@@ -35,11 +35,11 @@ fn audio() -> AudioInputProvenance {
 
 #[test]
 fn completed_beats_prepare_shared_point_provenance_and_keep_duplicate_acceptance_a_noop() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let state = layers.analysis_result_mut(&LayerId::Beats).unwrap();
     let mut output = BeatAnalysis::from_events(vec![0.25, 0.75, 1.25], vec![0.25], 2.0).unwrap();
     output.audio_input = Some(audio());
-    state.completed.publish(Some(output));
+    state.completed.publish(output);
     state.accept_output(2.0);
     layers
         .active_cues_mut()
@@ -112,7 +112,7 @@ fn completed_beats_prepare_shared_point_provenance_and_keep_duplicate_acceptance
 
 #[test]
 fn completed_regions_preserve_ranges_kinds_lineage_and_invalid_label_atomicity() {
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     let id = layers
         .insert(
             LayerKind::Regions,
@@ -138,12 +138,12 @@ fn completed_regions_preserve_ranges_kinds_lineage_and_invalid_label_atomicity()
     layers
         .events_result_mut(&id)
         .unwrap()
-        .publish(Some(EventAnalysis {
+        .publish(EventAnalysis {
             source: EventSource::Curve {
                 input: input.clone(),
                 curve,
             },
-            settings: DetectorSettings::Regions(Default::default()),
+            settings: DetectorSettings::Regions(RegionSettings::default()),
             events: DetectedEvents::from_columns(
                 vec![0.25, 1.25],
                 vec![
@@ -155,7 +155,7 @@ fn completed_regions_preserve_ranges_kinds_lineage_and_invalid_label_atomicity()
             )
             .unwrap(),
             parent_indices: Vec::new(),
-        }));
+        });
     layers
         .active_cues_mut()
         .unwrap()
@@ -205,4 +205,118 @@ fn completed_regions_preserve_ranges_kinds_lineage_and_invalid_label_atomicity()
         layers.prepare_cues(&selection, source).is_none(),
         "out-of-range selection cannot panic or partially accept"
     );
+}
+
+#[test]
+fn review_matches_acceptance_for_subsets_of_equal_time_events() {
+    let mut layers = Layers::with_analysis();
+    let id = LayerId::Events;
+    let binding = layers.binding(id).unwrap();
+    let input = Arc::new(CurveInput {
+        binding,
+        parent: LayerId::OnsetStrength,
+        parent_binding: layers.binding(LayerId::OnsetStrength).unwrap(),
+        parent_run: 1,
+        audio_input: audio(),
+        producer: CurveProducerSettings::OnsetStrength {
+            processor: "test".into(),
+            version: "1".into(),
+        },
+    });
+    let curve = Arc::new(SignalCurve::new(vec![0.0, 1.0, 0.0, 1.0], 0.5, 2.0).unwrap());
+    layers
+        .events_result_mut(&id)
+        .unwrap()
+        .publish(EventAnalysis {
+            source: EventSource::Curve { input, curve },
+            settings: DetectorSettings::Peaks(PeakSettings::default()),
+            events: DetectedEvents::from_columns(
+                vec![0.5, 0.5, 0.5, 1.0],
+                vec![
+                    EventKind::Peak,
+                    EventKind::Peak,
+                    EventKind::RisingCrossing,
+                    EventKind::Peak,
+                ],
+                None,
+                Some(vec![0.5; 4]),
+            )
+            .unwrap(),
+            parent_indices: vec![],
+        });
+    layers
+        .active_cues_mut()
+        .unwrap()
+        .initialize_format(200, 100);
+    let path = Path::new("equal.wav");
+    let mut selection = EventSelection::single(id, 1, 1);
+    selection.toggle(3);
+    let accept = |layers: &mut Layers, selection: &EventSelection| {
+        layers
+            .prepare_cues(selection, path)
+            .unwrap()
+            .accept(layers.active_cues_mut().unwrap())
+            .unwrap()
+    };
+    assert_eq!(accept(&mut layers, &selection), 2);
+    assert_eq!(layers.accepted_count(&selection, path), 2);
+    assert_eq!(
+        layers.accepted_count(&EventSelection::single(id, 1, 2), path),
+        0
+    );
+    selection.replace_range(0..4, false);
+    assert_eq!(layers.pending_count(&selection, path), 1);
+    assert_eq!(accept(&mut layers, &selection), 1);
+    assert_eq!(layers.pending_count(&selection, path), 0);
+    assert_eq!(accept(&mut layers, &selection), 0);
+}
+
+#[test]
+fn beat_offsets_clip_to_the_track_and_reapply_from_the_original() {
+    use autolight_analysis::beat_detection::grid_fit::Estimate;
+    use autolight_analysis::beat_grid::BeatGrid;
+
+    let mut state = crate::document::results::beats::AnalysisState::default();
+    let mut output =
+        BeatAnalysis::from_events(vec![0.25, 0.75, 1.75], vec![0.25, 1.75], 2.0).unwrap();
+    output.grid = Ok(Estimate {
+        grid: BeatGrid::new(128.0, 0.137, 2.0).unwrap(),
+        bar_aligned: true,
+        error_ms: 10.0,
+    });
+    state.completed.publish(output);
+    state.accept_output(2.0);
+
+    state.set_offset_seconds(0.5, 2.0).unwrap();
+    let shifted = state.output.as_ref().unwrap();
+    assert_eq!(shifted.beats, [0.75, 1.25]);
+    assert_eq!(shifted.downbeats, [0.75]);
+    assert!((state.estimate.unwrap().grid.first_beat - 0.637).abs() < 1e-9);
+
+    state.set_offset_seconds(-0.5, 2.0).unwrap();
+    let shifted = state.output.as_ref().unwrap();
+    assert_eq!(shifted.beats, [0.25, 1.25]);
+    assert_eq!(shifted.downbeats, [1.25]);
+
+    state.set_offset_seconds(0.0, 2.0).unwrap();
+    assert!(Arc::ptr_eq(
+        state.output.as_ref().unwrap(),
+        state.unshifted_output().unwrap()
+    ));
+}
+
+#[test]
+fn rejected_beat_offset_preserves_the_reviewed_output() {
+    let mut state = crate::document::results::beats::AnalysisState::default();
+    state
+        .completed
+        .publish(BeatAnalysis::from_events(vec![0.25], vec![], 2.0).unwrap());
+    state.accept_output(2.0);
+    state.set_offset_seconds(0.25, 2.0).unwrap();
+    let output = state.output.clone().unwrap();
+    let run = state.completed.run;
+    assert!(state.set_offset_seconds(f64::NAN, 2.0).is_err());
+    assert_eq!(state.offset_seconds, 0.25);
+    assert_eq!(state.completed.run, run);
+    assert!(Arc::ptr_eq(&output, state.output.as_ref().unwrap()));
 }

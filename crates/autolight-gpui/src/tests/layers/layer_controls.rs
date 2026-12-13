@@ -1,5 +1,5 @@
 use crate::{
-    layers::{LayerId, LayerKind},
+    layers::{LayerId, LayerKind, Layers},
     tests::support::setup,
 };
 use gpui_kit::{TestAppContext, test::TestWindowExt};
@@ -197,7 +197,7 @@ fn every_layer_type_supports_add_duplicate_remove_without_aliasing(cx: &mut Test
                         assert_eq!(v.numeric_value(first, "minimum", cx), 8.0);
                     }
                     LayerKind::Density | LayerKind::FrequencyBalance => {
-                        assert!(v.layers.descriptors_result(&second).is_some());
+                        assert!(v.layers.curve_result(&second).is_some());
                         assert!(v.numeric_controls_for(second).is_some());
                     }
                     LayerKind::Energy => {
@@ -256,7 +256,7 @@ fn common_layer_menu_adds_and_duplicates_annotation_lanes(cx: &mut TestAppContex
     let id = view.read_with(cx, |v, _| v.layers.selected);
     assert_eq!(id.kind(), LayerKind::Annotations);
     assert_ne!(id, LayerId::Annotations);
-    cx.update(|w, cx| w.click("add-layer", cx));
+    cx.update(|w, cx| w.click(format!("manage-layer-{}", id.key()), cx));
     cx.update(|w, cx| w.click("duplicate-layer", cx));
     assert_ne!(view.read_with(cx, |v, _| v.layers.selected), id);
 }
@@ -347,7 +347,6 @@ fn accepting_and_pasting_recreate_a_removed_annotation_target(cx: &mut TestAppCo
                     )
                     .unwrap(),
                 ),
-                f64::INFINITY,
             );
             v.select_event_at(
                 LayerId::Beats,
@@ -396,7 +395,6 @@ fn duplicate_processor_acceptance_keeps_origin_and_destination_instances(cx: &mu
                     )
                     .unwrap(),
                 ),
-                f64::INFINITY,
             );
             let second = v.duplicate_layer(LayerId::Beats, window, cx).unwrap();
             v.layers.test_record_mut(v.layers.selected).unwrap().label = "Second beat".into();
@@ -479,6 +477,29 @@ fn layer_and_processor_menus_activate_the_focused_choice_with_keyboard(cx: &mut 
         )
     });
 }
+#[gpui_kit::test]
+fn stem_choices_preserve_the_other_setting_and_do_not_start_inference(cx: &mut TestAppContext) {
+    use crate::processing::stem_separation::Model;
+    let (view, cx, _) = setup(cx);
+    let id = cx.update(|w, cx| {
+        view.update(cx, |v, cx| {
+            v.add_child_layer(LayerKind::Stem, LayerId::Audio, w, cx)
+                .unwrap()
+        })
+    });
+    cx.update(|w, cx| w.click("stem-model-button", cx));
+    cx.update(|w, cx| w.click(format!("stem-model-{}", Model::HtDemucs.id()), cx));
+    cx.update(|w, cx| w.click("stem-output-button", cx));
+    focus_choice(cx, "stem-output-instrumental");
+    cx.simulate_keystrokes("enter");
+    view.read_with(cx, |v, _| {
+        let settings = v.layers.stem(id).unwrap();
+        assert_eq!(settings.model, Model::HtDemucs);
+        assert_eq!(settings.stem, "instrumental");
+        assert!(v.job(id).unwrap().token().is_none());
+    });
+}
+
 fn focus_choice(cx: &mut gpui_kit::VisualTestContext, id: &'static str) {
     cx.update(|window, cx| {
         for _ in 0..48 {
@@ -510,7 +531,7 @@ fn layer_color_keyboard_and_pointer_keep_menu_open_and_record_undo(cx: &mut Test
             .unwrap()
             .color
     });
-    cx.update(|w, cx| w.click("add-layer", cx));
+    cx.update(|w, cx| w.click(format!("manage-layer-{}", id.key()), cx));
     focus_choice(cx, "layer-color-Coral");
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |v, _| {
@@ -524,7 +545,7 @@ fn layer_color_keyboard_and_pointer_keep_menu_open_and_record_undo(cx: &mut Test
             CueColor::Coral.rgb()
         );
         assert_eq!(v.layers.selected, id);
-        assert_eq!(v.menus.root, Some(Menu::Layers));
+        assert_eq!(v.menus.root, Some(Menu::Manage(id)));
     });
     cx.update(|w, cx| w.click("layer-color-Amber", cx));
     view.read_with(cx, |v, _| {
@@ -537,7 +558,7 @@ fn layer_color_keyboard_and_pointer_keep_menu_open_and_record_undo(cx: &mut Test
                 .color,
             CueColor::Amber.rgb()
         );
-        assert_eq!(v.menus.root, Some(Menu::Layers));
+        assert_eq!(v.menus.root, Some(Menu::Manage(id)));
     });
     cx.simulate_keystrokes("escape");
     cx.update(|w, cx| {
@@ -608,5 +629,73 @@ fn layer_names_edit_inline_and_keep_type_and_controls_separate(cx: &mut TestAppC
             v.layers.binding(LayerId::Energy).unwrap().parent,
             Some(LayerId::Audio)
         )
+    });
+}
+
+#[gpui_kit::test]
+fn new_song_starts_with_audio_and_cues_and_reuses_requested_analysis(cx: &mut TestAppContext) {
+    let (view, cx, _) = crate::tests::support::setup_layers(
+        cx,
+        crate::app::preferences::Preferences::at(None),
+        Layers::default(),
+    );
+    view.read_with(cx, |v, _| {
+        assert_eq!(
+            v.layers.records().iter().map(|r| r.id).collect::<Vec<_>>(),
+            [LayerId::Audio, LayerId::Annotations]
+        );
+        assert!(v.grid_analysis_layer.is_none());
+    });
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(1200.0), gpui_kit::px(740.0)));
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert!(
+            w.find("lane-audio").bounds().size.height > w.find("cue-lane").bounds().size.height
+        );
+        w.click("inspector-toggle", cx);
+    });
+    for _ in 0..2 {
+        cx.update(|w, cx| w.click("analysis", cx));
+        cx.update(|w, cx| w.click("analysis-energy", cx));
+        view.read_with(cx, |v, _| {
+            assert_eq!(v.layers.records().len(), 3);
+            let id = v.layers.selected;
+            assert_eq!(id.kind(), LayerKind::Energy);
+            assert!(v.inspector_open);
+            assert_eq!(v.layers.name(id), "Energy");
+            assert!(v.layers.expanded(id));
+        });
+    }
+    cx.update(|w, cx| w.click("analysis", cx));
+    cx.update(|w, cx| w.click("analysis-changes", cx));
+    view.read_with(cx, |v, _| {
+        let layer = v.layers.record(v.layers.selected).unwrap();
+        assert_eq!(layer.id.kind(), LayerKind::Changes);
+        assert_eq!(layer.parent.unwrap().kind(), LayerKind::Energy);
+    });
+}
+
+#[gpui_kit::test]
+fn analysis_menu_uses_the_audio_branch_of_a_nested_selection(cx: &mut TestAppContext) {
+    let (view, cx, _) = setup(cx);
+    let audio = cx.update(|w, cx| {
+        view.update(cx, |v, cx| {
+            let audio = v
+                .add_child_layer(LayerKind::Harmonic, LayerId::Audio, w, cx)
+                .unwrap();
+            let energy = v.add_child_layer(LayerKind::Energy, audio, w, cx).unwrap();
+            v.add_child_layer(LayerKind::Changes, energy, w, cx)
+                .unwrap();
+            audio
+        })
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| w.click("analysis", cx));
+    cx.update(|w, cx| w.click("analysis-beats", cx));
+    view.read_with(cx, |v, _| {
+        let beats = v.layers.record(v.layers.selected).unwrap();
+        assert_eq!(beats.id.kind(), LayerKind::Beats);
+        assert_eq!(beats.parent, Some(audio));
     });
 }

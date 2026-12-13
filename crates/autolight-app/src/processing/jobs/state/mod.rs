@@ -21,13 +21,12 @@ pub struct Jobs {
     pub gate: Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>>,
 }
 /// Mutable worker ownership is separate from immutable document results.
-#[derive(Default)]
 pub struct Job {
     active: Option<Active>,
-    kind: Option<crate::document::layers::LayerKind>,
+    kind: LayerKind,
     pub message: Option<String>,
     rerun: bool,
-    queue: crate::processing::queue::Slot,
+    queue: Slot,
     #[cfg(any(test, feature = "test-support"))]
     pub gate: Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>>,
     progress: Option<autolight_audio::job_progress::JobProgress>,
@@ -35,16 +34,23 @@ pub struct Job {
 /// Captured scope and cancellation subscription retire with their worker lease.
 struct Active {
     token: Arc<AtomicBool>,
-    origin: Option<Arc<Origin>>,
+    origin: Arc<Origin>,
     import_revision: u64,
     cancelled: Option<futures::channel::oneshot::Sender<()>>,
     request: Option<Arc<Request>>,
 }
 impl Job {
     pub fn new(id: LayerId) -> Self {
-        let mut job = Self::default();
-        job.kind = Some(id.kind());
-        job
+        Self {
+            active: None,
+            kind: id.kind(),
+            message: None,
+            rerun: false,
+            queue: Slot::default(),
+            #[cfg(any(test, feature = "test-support"))]
+            gate: None,
+            progress: None,
+        }
     }
     fn feedback(
         &self,
@@ -53,32 +59,31 @@ impl Job {
         Option<&'static str>,
         Option<&'static str>,
     ) {
-        use crate::document::layers::LayerKind;
         match self.kind {
-            Some(LayerKind::Beats | LayerKind::Downbeats) => (
+            LayerKind::Beats | LayerKind::Downbeats => (
                 Some("Analyzing beats…"),
                 Some("Cancelling… finishing current inference."),
                 Some("Analysis cancelled."),
             ),
-            Some(LayerKind::Energy) => (
+            LayerKind::Energy => (
                 Some("Analyzing energy…"),
                 Some("Cancelling energy analysis…"),
                 Some("Energy analysis cancelled."),
             ),
-            Some(LayerKind::OnsetStrength) => (
+            LayerKind::OnsetStrength => (
                 Some("Analyzing onsets…"),
                 Some("Cancelling onset analysis…"),
                 Some("Onset analysis cancelled."),
             ),
-            Some(LayerKind::Sections) => (
+            LayerKind::Sections => (
                 Some("Analyzing sections…"),
                 Some("Cancelling section analysis…"),
                 Some("Section analysis cancelled."),
             ),
-            Some(LayerKind::Harmonic | LayerKind::Percussive) => {
+            LayerKind::Harmonic | LayerKind::Percussive => {
                 (None, None, Some("Separation cancelled."))
             }
-            Some(LayerKind::Stem) => (None, None, Some("Separation cancelled")),
+            LayerKind::Stem => (None, None, Some("Separation cancelled")),
             _ => (None, None, None),
         }
     }
@@ -86,12 +91,9 @@ impl Job {
         self.token()
             .is_some_and(|active| Arc::ptr_eq(active, token))
     }
-    pub fn begin(&mut self) -> Option<Arc<AtomicBool>> {
-        self.begin_with(None, 0, None)
-    }
     fn begin_with(
         &mut self,
-        origin: Option<Arc<Origin>>,
+        origin: Arc<Origin>,
         import_revision: u64,
         request: Option<Arc<Request>>,
     ) -> Option<Arc<AtomicBool>> {
@@ -113,7 +115,7 @@ impl Job {
         if let Some(notify) = self.active.as_mut().and_then(|run| run.cancelled.take()) {
             let _ = notify.send(());
         }
-        if self.kind == Some(crate::document::layers::LayerKind::FrequencyFilter) {
+        if self.kind == LayerKind::FrequencyFilter {
             self.queue.cancel();
         }
         self.rerun = false;
@@ -124,7 +126,8 @@ impl Job {
             }
         }
     }
-    pub fn finish<T>(
+    #[cfg(test)]
+    pub(crate) fn finish<T>(
         &mut self,
         token: &Arc<AtomicBool>,
         result: Result<T, String>,
@@ -136,7 +139,7 @@ impl Job {
         &mut self,
         token: &Arc<AtomicBool>,
         result: Result<T, String>,
-        publish: impl FnOnce(T, Option<Arc<Origin>>) -> Result<U, Outcome>,
+        publish: impl FnOnce(T, Arc<Origin>) -> Result<U, Outcome>,
     ) -> Result<U, Outcome> {
         let Active {
             origin, request, ..
@@ -188,7 +191,7 @@ impl Job {
         self.active.as_ref().map(|run| &run.token)
     }
     pub fn origin(&self) -> Option<&Arc<Origin>> {
-        self.active.as_ref().and_then(|run| run.origin.as_ref())
+        self.active.as_ref().map(|run| &run.origin)
     }
     pub fn import_revision(&self) -> u64 {
         self.active.as_ref().map_or(0, |run| run.import_revision)
@@ -241,7 +244,7 @@ impl Jobs {
         self.epoch
     }
     pub fn ensure(&mut self, id: LayerId) -> &mut Job {
-        self.slots.entry(id).or_default()
+        self.slots.entry(id).or_insert_with(|| Job::new(id))
     }
     pub fn install(&mut self, id: LayerId, original: Option<LayerId>) {
         let generation = if id.kind() == LayerKind::FrequencyFilter {
@@ -261,7 +264,7 @@ impl Jobs {
         origin: Arc<Origin>,
         revision: u64,
     ) -> Option<Arc<AtomicBool>> {
-        self.get_mut(&id)?.begin_with(Some(origin), revision, None)
+        self.get_mut(&id)?.begin_with(origin, revision, None)
     }
     pub fn remove(&mut self, id: LayerId) -> Option<Span> {
         self.slots
@@ -323,9 +326,8 @@ impl Job {
 mod transition_tests;
 
 impl Jobs {
-    /// Finish the owned lease and install the complete typed producer before any
-    /// dependent captures its weak identity. Effects/history remain in the adapter.
-    pub fn publish<T>(
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn publish_fixture<T>(
         &mut self,
         layers: &mut crate::document::layers::Layers,
         id: LayerId,
@@ -337,12 +339,12 @@ impl Jobs {
         ) -> Option<&mut crate::document::results::Completed<T>>,
     ) -> Outcome {
         self.publish_with(layers, id, token, result, |layers, id, output| {
-            completed(layers, id).is_some_and(|slot| slot.publish(Some(output)))
+            super::publication::install(completed(layers, id), output)
         })
     }
 
     /// Install a typed result that already owns its output handle.
-    pub fn publish_with<T>(
+    pub(super) fn publish_with<T>(
         &mut self,
         layers: &mut crate::document::layers::Layers,
         id: LayerId,
@@ -359,7 +361,7 @@ impl Jobs {
             }
             if let Some(node) = layers.computation_mut(id) {
                 node.available = true;
-                node.retain_origin(origin);
+                node.retain_origin(Some(origin));
             }
             Ok(())
         }) {

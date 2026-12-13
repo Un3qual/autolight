@@ -45,7 +45,7 @@ impl Workspace {
             self.processing_indicators.remove(&id);
         }
         self.jobs.ensure(id).follow_progress(progress.clone());
-        let watch = progress.clone();
+        let watch = progress;
         cx.spawn(async move |view, cx| {
             let mut previous = watch.percent();
             let mut interval = if visible {

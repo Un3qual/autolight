@@ -23,13 +23,7 @@ impl CueEditor {
         name: &str,
         color: CueColor,
     ) -> Result<usize, &'static str> {
-        self.accept_detected(
-            points
-                .iter()
-                .map(|(time, origin)| (*time, *time, origin, origin.detected_end_seconds)),
-            name,
-            color,
-        )
+        self.accept_borrowed(points.iter().map(|(time, o)| (*time, None, o)), name, color)
     }
     pub fn accept_ranges(
         &mut self,
@@ -37,82 +31,112 @@ impl CueEditor {
         name: &str,
         color: CueColor,
     ) -> Result<usize, &'static str> {
-        if ranges.iter().any(|(start, end, _)| {
-            end <= start
-                || (end * f64::from(self.rate)).round() <= (start * f64::from(self.rate)).round()
-        }) {
-            return Err("Ranges must have a positive duration.");
-        }
-        self.accept_detected(
-            ranges
-                .iter()
-                .map(|(start, end, origin)| (*start, *end, origin, Some(*end))),
+        self.accept_borrowed(
+            ranges.iter().map(|(start, end, o)| (*start, Some(*end), o)),
             name,
             color,
         )
     }
-    fn accept_detected<'a>(
+    fn accept_borrowed<'a>(
         &mut self,
-        events: impl Iterator<Item = (f64, f64, &'a CueProvenance, Option<f64>)> + Clone,
+        events: impl Iterator<Item = (f64, Option<f64>, &'a CueProvenance)> + Clone,
         name: &str,
         color: CueColor,
     ) -> Result<usize, &'static str> {
-        let name = if name.trim().is_empty() {
-            None
-        } else {
-            Some(valid_name(name)?)
-        };
-        if name.is_none() {
-            for (_, _, origin, _) in events.clone() {
-                valid_name(&origin.event)?;
-            }
-        }
+        let name = cue_label(name)?;
+        let keep = self.pending_mask(events.clone(), name)?;
+        let pending =
+            events
+                .zip(keep)
+                .filter(|(_, keep)| *keep)
+                .map(|((start, end, origin), _)| {
+                    let mut origin = origin.clone();
+                    origin.detected_end_seconds = end.or(origin.detected_end_seconds);
+                    (start, end, origin)
+                });
+        Ok(self.append_accepted(pending, name, color))
+    }
+
+    pub(super) fn accept_prepared(
+        &mut self,
+        candidates: Vec<CueProvenance>,
+        name: &str,
+        color: CueColor,
+    ) -> Result<usize, &'static str> {
+        let name = cue_label(name)?;
+        let keep = self.pending_mask(
+            candidates
+                .iter()
+                .map(|o| (o.detected_seconds, o.detected_end_seconds, o)),
+            name,
+        )?;
+        let pending = candidates
+            .into_iter()
+            .zip(keep)
+            .filter(|(_, keep)| *keep)
+            .map(|(o, _)| (o.detected_seconds, o.detected_end_seconds, o));
+        Ok(self.append_accepted(pending, name, color))
+    }
+
+    // Drop borrowed keys before moving the selected origins. Validate the whole
+    // batch before making any edits, including rows we will skip as duplicates.
+    fn pending_mask<'a>(
+        &self,
+        events: impl Iterator<Item = (f64, Option<f64>, &'a CueProvenance)> + Clone,
+        name: Option<&str>,
+    ) -> Result<Vec<bool>, &'static str> {
         if self.frames == 0 || self.rate == 0 {
             return Err("Import audio first.");
         }
-        if events.clone().any(|(start, end, origin, _)| {
-            !start.is_finite()
-                || !end.is_finite()
+        let rate = f64::from(self.rate);
+        for (start, end, origin) in events.clone() {
+            if name.is_none() {
+                valid_name(&origin.event)?;
+            }
+            let last = end.unwrap_or(start);
+            if !start.is_finite()
+                || !last.is_finite()
                 || start < 0.0
-                || end < start
-                || end > self.seconds(self.frames)
+                || last > self.seconds(self.frames)
                 || !origin.detected_seconds.is_finite()
-        }) {
-            return Err("Detected events must be inside the audio.");
+            {
+                return Err("Detected events must be inside the audio.");
+            }
+            if end.is_some() && (last * rate).round() <= (start * rate).round() {
+                return Err("Ranges must have a positive duration.");
+            }
         }
-        let pending: Vec<_> = {
-            // Appending invalidates the index. Borrow cold keys instead of cloning
-            // all their strings into a cache that the first insertion would discard.
-            let uncached;
-            let accepted = if let Some(accepted) = self.accepted_events.get() {
-                accepted
-            } else {
-                uncached = self.event_keys().collect::<HashSet<_>>();
-                &uncached
-            };
-            let mut seen = HashSet::new();
-            events
-                .filter(|(_, _, origin, end)| {
-                    let key = event_key_with_end(origin, *end);
-                    !accepted.contains(&key) && seen.insert(key)
-                })
-                .map(|(start, end, origin, detected_end)| {
-                    let mut origin = origin.clone();
-                    origin.detected_end_seconds = detected_end;
-                    (
-                        (start * f64::from(self.rate)).round() as u64,
-                        (end * f64::from(self.rate)).round() as u64,
-                        origin,
-                    )
-                })
-                .collect()
+        // Appending invalidates the index. Borrow cold keys instead of cloning
+        // all their strings into a cache that the first insertion would discard.
+        let uncached;
+        let accepted = if let Some(accepted) = self.accepted_events.get() {
+            accepted
+        } else {
+            uncached = self.event_keys().collect::<HashSet<_>>();
+            &uncached
         };
-        if pending.is_empty() {
-            return Ok(0);
-        }
-        self.cancel();
-        let count = pending.len();
+        let mut seen = HashSet::new();
+        Ok(events
+            .map(|(_, end, origin)| {
+                let key = event_key_with_end(origin, end.or(origin.detected_end_seconds));
+                !accepted.contains(&key) && seen.insert(key)
+            })
+            .collect())
+    }
+    fn append_accepted(
+        &mut self,
+        pending: impl Iterator<Item = (f64, Option<f64>, CueProvenance)>,
+        name: Option<&str>,
+        color: CueColor,
+    ) -> usize {
+        let mut count = 0;
         for (start, end, origin) in pending {
+            if count == 0 {
+                self.cancel();
+            }
+            count += 1;
+            let end = (end.unwrap_or(start) * f64::from(self.rate)).round() as u64;
+            let start = (start * f64::from(self.rate)).round() as u64;
             let mut cue = self.new_cue(start, end);
             cue.name = name.unwrap_or(origin.event.trim()).into();
             cue.color = color;
@@ -120,8 +144,17 @@ impl CueEditor {
             self.selection = Some(cue.id);
             Arc::make_mut(&mut self.cues).push(cue);
         }
-        self.document_changed();
-        Ok(count)
+        if count > 0 {
+            self.document_changed();
+        }
+        count
+    }
+}
+fn cue_label(name: &str) -> Result<Option<&str>, &'static str> {
+    if name.trim().is_empty() {
+        Ok(None)
+    } else {
+        valid_name(name).map(Some)
     }
 }
 

@@ -128,7 +128,6 @@ fn manual_grid_edit_cancels_pending_detection(cx: &mut gpui_kit::TestAppContext)
                     error_ms: 10.0,
                 }),
             }),
-            f64::INFINITY,
         );
         assert_eq!(v.grid.bpm, 130.0);
         assert!(v.grid_analysis().unwrap().estimate.is_none());
@@ -255,7 +254,7 @@ fn detected_grid_refreshes_children_once_even_when_grid_was_hidden(cx: &mut Test
             .output
             .as_ref()
             .unwrap();
-        let grid = output.applied_grid().unwrap();
+        let grid = output.energy().unwrap().grid.unwrap();
         assert_eq!(grid.bpm, 128.0);
         assert_eq!(grid.first_beat, 0.137);
     });

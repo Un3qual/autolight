@@ -22,6 +22,7 @@ fn curve_rejects_invalid_timing_and_values() {
         (vec![0.0], 0.1, f64::INFINITY),
         (vec![f32::NAN], 0.1, 1.0),
         (vec![1.1], 0.1, 1.0),
+        (vec![-0.1], 0.1, 1.0),
     ] {
         assert!(SignalCurve::new(values, step, duration).is_err());
     }

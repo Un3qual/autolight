@@ -1,36 +1,32 @@
-use std::{
-    future::Future,
-    pin::Pin,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-    task::{Context, Poll, Waker},
-};
+use futures::{channel::oneshot, future::BoxFuture};
 
-#[derive(Default)]
-pub(crate) struct Gate {
-    open: AtomicBool,
-    waker: std::sync::Mutex<Option<Waker>>,
+pub(crate) fn gate_pair() -> (impl FnOnce(), BoxFuture<'static, ()>) {
+    let (send, wait) = oneshot::channel();
+    let release = move || {
+        // Cancellation may already have dropped the waiting worker.
+        let _ = send.send(());
+    };
+    (
+        release,
+        Box::pin(async move { wait.await.expect("worker gate dropped without release") }),
+    )
 }
-pub(crate) struct Wait(pub(crate) Arc<Gate>);
-impl Future for Wait {
-    type Output = ();
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
-        let mut waker = self.0.waker.lock().unwrap();
-        if self.0.open.load(Ordering::Acquire) {
-            Poll::Ready(())
-        } else {
-            *waker = Some(cx.waker().clone());
-            Poll::Pending
-        }
-    }
+
+#[test]
+fn release_can_precede_polling_or_follow_cancellation() {
+    use futures::FutureExt;
+    let (release, wait) = gate_pair();
+    release();
+    assert_eq!(wait.now_or_never(), Some(()));
+    let (release, wait) = gate_pair();
+    drop(wait);
+    release();
 }
-impl Gate {
-    pub(crate) fn release(&self) {
-        self.open.store(true, Ordering::Release);
-        if let Some(waker) = self.waker.lock().unwrap().take() {
-            waker.wake();
-        }
-    }
+
+#[test]
+#[should_panic(expected = "worker gate dropped without release")]
+fn dropping_the_sender_cannot_unblock_a_test_successfully() {
+    use futures::FutureExt;
+    let (_, wait) = gate_pair();
+    let _ = wait.now_or_never();
 }

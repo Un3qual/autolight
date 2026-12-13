@@ -71,14 +71,13 @@ fn resolution_uses_only_active_algorithm_controls() {
             minimum_seconds: 12.0,
         }
     );
-    assert!(
-        Settings {
-            groups: 13,
-            ..spectral
-        }
-        .resolve_for_execution()
-        .is_err()
-    );
+    for groups in [1, 13] {
+        assert!(
+            Settings { groups, ..spectral }
+                .resolve_for_execution()
+                .is_err()
+        );
+    }
     for algorithm in [
         Algorithm::TimbreHarmony,
         Algorithm::Energy,

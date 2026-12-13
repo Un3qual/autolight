@@ -20,16 +20,16 @@ use worker::run;
 use worker::{Output, PreparedAudio, Session, prepare_latest, run_with_output};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct EqSessionId(u64);
+pub struct EqSessionId(pub(crate) u64);
 #[derive(Clone)]
 pub(crate) struct EqControl {
-    session: EqSessionId,
-    revision: u64,
-    plan: CompiledEq,
-    audition: Option<CompiledEq>,
-    requested: Instant,
+    pub(crate) session: EqSessionId,
+    pub(crate) revision: u64,
+    pub(crate) plan: CompiledEq,
+    pub(crate) audition: Option<CompiledEq>,
+    pub(crate) requested: Instant,
     // Transport reinstallation shares receipt history with the old receiver.
-    received: Arc<AtomicU64>,
+    pub(crate) received: Arc<AtomicU64>,
 }
 
 #[derive(Clone, Default)]
@@ -413,7 +413,6 @@ impl Drop for Playback {
     }
 }
 
-type AudioError = Arc<Mutex<Option<String>>>;
 #[cfg(test)]
 #[path = "../tests/playback.rs"]
 pub(crate) mod tests;

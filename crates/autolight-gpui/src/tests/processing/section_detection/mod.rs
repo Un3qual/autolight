@@ -152,25 +152,47 @@ fn a_corridor_without_a_storable_time_rejects_edits_atomically() {
     assert!(result.move_boundary(2, left, 48000).is_err());
     assert_eq!(result.starts, before);
 }
-#[test]
-fn cancelled_section_work_cannot_publish_or_overwrite_another_job() {
-    let mut state = crate::tests::support::Task::<SectionAnalysis>::default();
-    let old = state.begin().unwrap();
-    state.cancel();
-    assert!(state.begin().is_none());
-    state.finish(&old, Ok(output(60.0)));
-    assert!(state.output.is_none());
-    let current = state.begin().unwrap();
-    state.finish(&old, Ok(output(60.0)));
-    assert!(state.owner.token().is_some());
-    state.finish(&current, Ok(output(60.0)));
-    assert!(state.output.is_some());
-    assert_eq!(state.run, 1);
-    let token = state.begin().unwrap();
-    state.clear_source();
-    state.finish(&token, Ok(output(60.0)));
-    assert!(state.output.is_none());
+#[gpui_kit::test]
+fn cancelled_section_work_cannot_publish_or_overwrite_another_job(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use crate::{
+        layers::LayerId,
+        processing::jobs::{Outcome, Output},
+        tests::support::{import_tone, setup},
+    };
+    let (view, cx, _) = setup(cx);
+    view.update(cx, |v, _| {
+        import_tone(v);
+        let id = LayerId::Sections;
+        let input = v.analysis_source(id).unwrap();
+        let result = || {
+            let mut sections = output(60.0);
+            sections.audio_input = Some(input.provenance());
+            Ok(Output::Sections(sections))
+        };
+        let old = v.begin_job(id).unwrap();
+        v.job_mut(id).unwrap().cancel();
+        assert!(v.begin_job(id).is_none());
+        let completion = v.check_completion(id, &input, &old).unwrap();
+        assert_eq!(
+            v.complete_analysis(completion, result()),
+            Outcome::Cancelled
+        );
+        assert!(v.layers.sections_result(&id).unwrap().output.is_none());
+        let current = v.begin_job(id).unwrap();
+        assert!(v.check_completion(id, &input, &old).is_none());
+        let completion = v.check_completion(id, &input, &current).unwrap();
+        assert_eq!(
+            v.complete_analysis(completion, result()),
+            Outcome::Published
+        );
+        let state = v.layers.sections_result(&id).unwrap();
+        assert!(state.output.is_some());
+        assert_eq!(state.run, 1);
+    });
 }
+
 #[test]
 fn streaming_cancellation_precedes_file_access_and_import_formats_share_pcm() {
     let source = crate::tests::support::metadata_source("missing.wav");

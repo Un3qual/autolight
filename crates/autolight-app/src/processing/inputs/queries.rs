@@ -36,7 +36,7 @@ impl Queries<'_> {
     /// Input eligibility without capturing work or opening PCM. Displayed output
     /// and caller-specific button/retry policy are deliberately separate facts.
     pub fn input_ready(&self, id: crate::layers::LayerId) -> Result<(), String> {
-        if id.kind().is_event_filter() {
+        if id.kind().is_event_filter() || id.kind() == crate::layers::LayerKind::Density {
             self.event_parent(self.layers.binding(id).ok_or("Layer no longer exists")?)?;
             if id.kind() == crate::layers::LayerKind::RegionFilter {
                 self.region_input(id)?;
@@ -62,14 +62,11 @@ impl Queries<'_> {
     /// Compare the applied recipe only; running/input validity and whether a
     /// missing output should trigger work remain the caller's policy.
     pub fn applied_settings_match(&self, id: crate::layers::LayerId) -> Result<bool, String> {
-        let recipe = self.computation_recipe(id)?;
-        Ok(self
-            .layers
-            .record(id)
-            .ok_or("Layer no longer exists")?
+        let record = self.layers.record(id).ok_or("Layer no longer exists")?;
+        Ok(record
             .computation
             .data
-            .matches_recipe(id, &recipe))
+            .matches_recipe(id, &self.recipe_for(record)?))
     }
 }
 

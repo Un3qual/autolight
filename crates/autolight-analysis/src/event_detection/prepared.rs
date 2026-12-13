@@ -63,7 +63,8 @@ impl Prepared {
         settings.validate()?;
         dsp::checkpoint(0, curve.values().len(), cancel, progress)?;
         if let Some(previous) = previous
-            && previous.matches(&curve, settings)
+            && Arc::ptr_eq(&previous.curve, &curve)
+            && previous.settings_match(settings)
         {
             return Ok(previous.clone());
         }

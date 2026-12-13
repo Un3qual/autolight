@@ -67,10 +67,16 @@ pub fn lane_content(
         .then_some(view.renaming_cue)
         .flatten();
     let items = editor.map(CueEditor::items).unwrap_or_default();
+    let mut labels = Vec::new();
     let cues = items.iter().filter_map(|cue| {
         let (left, right) = extent(cue, editor?, view.viewport, view.width())?;
         let id = cue.id;
         let color = rgb(cue.color.rgb());
+        if right - left <= 46.0 && renaming != Some(id) {
+            // Keep narrow cue names in a separate strip above the drag targets.
+            let x = if cue.is_point() { left + 6.0 } else { left };
+            labels.push((x, cue));
+        }
         let element_id = if layer == LayerId::Annotations {
             gpui_kit::ElementId::from(("cue", cue.id))
         } else {
@@ -78,6 +84,7 @@ pub fn lane_content(
         };
         Some(
             div()
+                .group("cue-marker")
                 .id(if interactive {
                     element_id
                 } else {
@@ -90,7 +97,7 @@ pub fn lane_content(
                 .w(px((right - left) as f32))
                 .h(px(44.0))
                 .overflow_hidden()
-                .rounded(px(5.0))
+                .rounded(px(3.0))
                 .border_1()
                 .border_color(if cue.is_point() {
                     rgba(0xffffff00)
@@ -152,7 +159,11 @@ pub fn lane_content(
                             .w(px(2.0))
                             .h(px(18.0))
                             .cursor(gpui_kit::CursorStyle::ResizeLeftRight)
-                            .bg(rgba(0xffffff70)),
+                            .bg(rgba(0xffffffaa))
+                            .when(selected != Some(id), |el| {
+                                el.opacity(0.0)
+                                    .group_hover("cue-marker", |el| el.opacity(1.0))
+                            }),
                     )
                     .child(
                         div()
@@ -162,7 +173,11 @@ pub fn lane_content(
                             .w(px(2.0))
                             .h(px(18.0))
                             .cursor(gpui_kit::CursorStyle::ResizeLeftRight)
-                            .bg(rgba(0xffffff70)),
+                            .bg(rgba(0xffffffaa))
+                            .when(selected != Some(id), |el| {
+                                el.opacity(0.0)
+                                    .group_hover("cue-marker", |el| el.opacity(1.0))
+                            }),
                     )
                 })
                 .when(right - left > 46.0 && renaming != Some(id), |el| {
@@ -170,7 +185,7 @@ pub fn lane_content(
                         div()
                             .px(px(12.0))
                             .py(px(12.0))
-                            .text_size(px(11.0))
+                            .text_size(px(12.0))
                             .truncate()
                             .child(cue.name.clone()),
                     )
@@ -231,7 +246,59 @@ pub fn lane_content(
             .size_full(),
         )
         .children(cues)
+        .children(cue_labels(labels, selected, view.width()))
         .children(rename)
+}
+
+fn cue_labels(
+    mut labels: Vec<(f64, &Cue)>,
+    selected: Option<u64>,
+    width: f64,
+) -> impl Iterator<Item = impl IntoElement> {
+    // Cue order is also hit-test order. Sort only the visible labels, giving the
+    // selected one first claim on space even at the right edge.
+    labels.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
+    let mut right = width;
+    let mut output = Vec::new();
+    let reserved = labels
+        .iter()
+        .find(|(_, cue)| selected == Some(cue.id))
+        .map(|(x, _)| {
+            let left = x.min((width - 144.0).max(0.0));
+            left..left + 144.0
+        });
+    for (x, cue) in labels {
+        let active = selected == Some(cue.id);
+        let mut left = x;
+        if let Some(area) = &reserved {
+            if active {
+                left = area.start;
+                right = area.end.min(width);
+            } else if area.contains(&x) {
+                continue;
+            } else if x < area.start {
+                right = right.min(area.start);
+            }
+        }
+        let space = (right - left - 5.0).min(144.0);
+        if space < 38.0 {
+            continue;
+        }
+        right = left;
+        output.push(
+            div()
+                .absolute()
+                .top(px(2.0))
+                .left(px(left as f32 + 3.0))
+                .w(px(space as f32))
+                .truncate()
+                .text_size(px(12.0))
+                .line_height(px(16.0))
+                .text_color(if active { rgb(0xffffff) } else { rgb(0xcacaca) })
+                .child(cue.name.clone()),
+        );
+    }
+    output.into_iter()
 }
 
 #[cfg(test)]

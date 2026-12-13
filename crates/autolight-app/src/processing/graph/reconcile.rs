@@ -104,7 +104,7 @@ impl<'a> Queries<'a> {
             .records()
             .iter()
             .filter(move |r| {
-                queries.grid_input(r.id).is_some()
+                queries.grid_input(r).is_some()
                     && (r.id.kind() == LayerKind::BeatFilter || r.computation.data.has_output())
             })
             .map(|r| r.id)

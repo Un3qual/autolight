@@ -10,7 +10,6 @@ mod events_ui;
 mod gate;
 pub(crate) mod measure;
 mod nested_audio;
-mod task;
 mod workspace;
 pub(crate) use curves::{
     OnsetFixture, add_under, import_tone, install_energy_scene, install_event_scene,
@@ -21,10 +20,11 @@ pub(crate) use events_ui::{
     assert_cue_clipboard, assert_event_row_geometry, assert_nested_event_clipboard,
     assert_pending_event_row, duplicate_then_edit_original,
 };
-pub(crate) use gate::{Gate, Wait};
+pub(crate) use gate::gate_pair;
 pub(crate) use nested_audio::pair;
-pub(crate) use task::Task;
-pub(crate) use workspace::{metadata_source, readable_source, setup, setup_with_preferences};
+pub(crate) use workspace::{
+    metadata_source, readable_source, setup, setup_layers, setup_with_preferences,
+};
 
 /// Builds current EQ bands directly, using exact model frequencies.
 pub(crate) fn eq_settings(

@@ -1,6 +1,6 @@
 use crate::{
     app::workspace::Workspace,
-    layers::{RULER_HEIGHT, edit::LayerDragPreview, panel::RAIL_WIDTH},
+    layers::{RULER_HEIGHT, edit::LayerDragPreview},
 };
 use gpui_kit::{Context, IntoElement, TestSupportExt, div, prelude::*, px, rgb, rgba};
 
@@ -40,7 +40,7 @@ pub fn overlay(
                             .child(
                                 div()
                                     .relative()
-                                    .w(px(RAIL_WIDTH))
+                                    .w(px(view.rail_width))
                                     .h_full()
                                     .flex_shrink_0()
                                     .bg(rgb(0x303035))

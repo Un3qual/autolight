@@ -80,11 +80,8 @@ impl Settings {
         if self.algorithm == Algorithm::Spectral && !Self::GROUPS.contains(&self.groups) {
             return Err("Use 2–12 spectral groups.".into());
         }
-        if !self.sensitivity.is_finite()
-            || !Self::SENSITIVITY.contains(&self.sensitivity)
-            || !self.minimum_seconds.is_finite()
+        if !Self::SENSITIVITY.contains(&self.sensitivity)
             || !Self::MINIMUM_SECONDS.contains(&self.minimum_seconds)
-            || !self.context_seconds.is_finite()
             || !Self::CONTEXT_SECONDS.contains(&self.context_seconds)
         {
             return Err(

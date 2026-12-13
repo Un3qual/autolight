@@ -40,18 +40,11 @@ impl PreparedAudio {
                 return Err("EQ sample rate does not match its audio source".into());
             }
             let (mut sender, receiver) = live::channel(
-                control.session.0,
+                control.session,
                 &control.plan,
                 usize::from(self.wav.spec.channels),
             )?;
-            sender.offer_control_at(
-                control.session.0,
-                control.revision,
-                control.plan,
-                control.audition,
-                control.requested,
-                control.received,
-            );
+            sender.offer_control(control);
             self.stream.capture = Some(monitor.capture(
                 usize::from(self.wav.spec.channels),
                 self.wav.spec.sample_rate,
@@ -135,14 +128,7 @@ impl Session {
     }
     pub(super) fn update_eq(&mut self, control: Option<EqControl>) {
         if let (Some(sender), Some(control)) = (&mut self.eq, control) {
-            sender.offer_control_at(
-                control.session.0,
-                control.revision,
-                control.plan,
-                control.audition,
-                control.requested,
-                control.received,
-            );
+            sender.offer_control(control);
         }
     }
     pub(super) fn refill(&mut self) {
@@ -152,6 +138,29 @@ impl Session {
         let (writer, wav) = &mut self.decode;
         writer.fill(wav);
     }
+    fn drive(&mut self, playing: bool, metrics_seen: &mut u64) -> Result<(), String> {
+        self.refill();
+        if let Some((count, last, max)) = live::metrics_since(metrics_seen) {
+            eprintln!(
+                "EQ_CONTROL_LATENCY count={count} first_sample_ms={:.3} max_first_sample_ms={:.3} transition_ms=20",
+                last as f64 / 1000.0,
+                max as f64 / 1000.0
+            );
+        }
+        if self.eq.as_ref().is_some_and(|sender| sender.failed()) {
+            return Err("Live EQ encountered invalid audio".into());
+        }
+        if let Some(error) = self.decode.1.error.take() {
+            return Err(error);
+        }
+        if playing {
+            self.player.play();
+        } else {
+            self.player.pause();
+        }
+        Ok(())
+    }
+
     pub(super) fn position(&self) -> (f64, bool) {
         let wav = &self.decode.1;
         let channels = u64::from(self.clock.channels);
@@ -177,6 +186,32 @@ pub(super) fn prepare_latest<T>(
         return Ok(None);
     }
     result.map(|prepared| Some((state.desired.clone(), prepared)))
+}
+
+fn prepare_replacement(
+    shared: &Shared,
+    desired: &Desired,
+    source: &super::WaveformSource,
+    session: Option<&Session>,
+    last_installed_source: u64,
+) -> Result<Option<(Desired, PreparedAudio)>, String> {
+    let Some((latest, mut prepared)) = prepare_latest(shared, desired, || {
+        WavStream::open(source, desired.seconds).map(PreparedAudio::new)
+    })?
+    else {
+        return Ok(None);
+    };
+    if last_installed_source != 0 && last_installed_source != latest.source_revision {
+        if let Some(active) = session {
+            active.gain_target.store(false, Ordering::Relaxed);
+        }
+        if latest.playing {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        prepared.stream.gain = 0.0;
+    }
+    // A new seek or source may have arrived during the fade.
+    prepare_latest(shared, &latest, || Ok(prepared))
 }
 
 pub(super) struct Output {
@@ -245,63 +280,12 @@ pub(super) fn run_with_output(
     let mut last_installed_source = 0;
     let mut eq_revision = 0;
     let mut metrics_seen = 0;
-    'worker: loop {
-        retired_audio.retain_mut(|audio| !audio.abandoned());
-        let (mut desired, device_error, previous_position) = {
-            let mut state = shared.state.lock().unwrap();
-            while !state.shutdown
-                && state.desired.revision == acknowledged_revision
-                && state.desired.eq_revision == eq_revision
-                && state.device_error.is_none()
-            {
-                if state.snapshot.playing
-                    || session
-                        .as_ref()
-                        .and_then(|s| s.eq.as_ref())
-                        .is_some_and(|s| s.pending())
-                {
-                    state = shared
-                        .wake
-                        .wait_timeout(state, Duration::from_millis(8))
-                        .unwrap()
-                        .0;
-                    break;
-                }
-                if !retired_audio.is_empty() {
-                    // Reclaim stopped sources without retrying unchanged failed intent.
-                    drop(
-                        shared
-                            .wake
-                            .wait_timeout(state, Duration::from_millis(8))
-                            .unwrap(),
-                    );
-                    continue 'worker;
-                }
-                state = shared.wake.wait(state).unwrap();
-            }
-            if state.shutdown {
-                drop(state);
-                drop(output.take());
-                if let Some(previous) = session.take() {
-                    previous.retire(&mut retired_audio);
-                }
-                for audio in &mut retired_audio {
-                    audio.abandoned();
-                }
-                return;
-            }
-            let previous_position =
-                if state.snapshot.source_revision == state.desired.source_revision {
-                    state.snapshot.seconds
-                } else {
-                    0.0
-                };
-            (
-                state.desired.clone(),
-                state.device_error.take(),
-                previous_position,
-            )
-        };
+    while let Some((mut desired, device_error, previous_position)) = wait_for_work(
+        &shared,
+        acknowledged_revision,
+        eq_revision,
+        &mut retired_audio,
+    ) {
         let Some(source) = desired.source.clone() else {
             continue;
         };
@@ -320,26 +304,13 @@ pub(super) fn run_with_output(
                 .as_ref()
                 .is_none_or(|active| active.target != desired.target())
             {
-                let Some((latest, mut prepared)) = prepare_latest(&shared, &desired, || {
-                    WavStream::open(&source, desired.seconds, Default::default())
-                        .map(PreparedAudio::new)
-                })?
-                else {
-                    return Ok(None);
-                };
-                if last_installed_source != 0 && last_installed_source != latest.source_revision {
-                    if let Some(active) = &session {
-                        active
-                            .gain_target
-                            .store(false, std::sync::atomic::Ordering::Relaxed);
-                    }
-                    if latest.playing {
-                        std::thread::sleep(Duration::from_millis(5));
-                    }
-                    prepared.stream.gain = 0.0;
-                }
-                let Some((latest, mut prepared)) =
-                    prepare_latest(&shared, &latest, || Ok(prepared))?
+                let Some((latest, mut prepared)) = prepare_replacement(
+                    &shared,
+                    &desired,
+                    &source,
+                    session.as_ref(),
+                    last_installed_source,
+                )?
                 else {
                     return Ok(None);
                 };
@@ -365,30 +336,12 @@ pub(super) fn run_with_output(
                 active.update_eq(desired.eq.clone());
                 eq_revision = desired.eq_revision;
             }
-            active.refill();
-            if let Some((count, last, max)) = live::metrics_since(&mut metrics_seen) {
-                eprintln!(
-                    "EQ_CONTROL_LATENCY count={count} first_sample_ms={:.3} max_first_sample_ms={:.3} transition_ms=20",
-                    last as f64 / 1000.0,
-                    max as f64 / 1000.0
-                );
-            }
-            if active.eq.as_ref().is_some_and(|sender| sender.failed()) {
-                return Err("Live EQ encountered invalid audio".into());
-            }
-            if let Some(error) = active.decode.1.error.lock().unwrap().take() {
-                return Err(error);
-            }
-            if desired.playing {
-                active.player.play();
-            } else {
-                active.player.pause();
-            }
+            active.drive(desired.playing, &mut metrics_seen)?;
             Ok(Some(active.position()))
         })();
         let (seconds, at_end, error) = match result {
             Ok(Some((seconds, at_end))) => (seconds, at_end, None),
-            Ok(None) => continue 'worker,
+            Ok(None) => continue,
             Err(error) => (previous_position, false, Some(error)),
         };
         let playing = error.is_none() && desired.playing && !at_end;
@@ -416,5 +369,57 @@ pub(super) fn run_with_output(
             error,
         };
         shared.state.lock().unwrap().publish(snapshot);
+    }
+    // Stop the device callback before releasing the session's PCM and EQ owners.
+    drop(output.take());
+    if let Some(previous) = session {
+        previous.retire(&mut retired_audio);
+    }
+    for audio in &mut retired_audio {
+        audio.abandoned();
+    }
+}
+
+/// Return a snapshot of the next request without holding the lock during playback.
+/// Shutdown ends the worker. Paused sessions only need periodic wakes to retire old audio.
+fn wait_for_work(
+    shared: &Shared,
+    acknowledged_revision: u64,
+    eq_revision: u64,
+    retired: &mut Vec<RetiredAudio>,
+) -> Option<(Desired, Option<String>, f64)> {
+    const POLL: Duration = Duration::from_millis(8);
+    'reclaim: loop {
+        retired.retain_mut(|audio| !audio.abandoned());
+        let mut state = shared.state.lock().unwrap();
+        while !state.shutdown
+            && state.desired.revision == acknowledged_revision
+            && state.desired.eq_revision == eq_revision
+            && state.device_error.is_none()
+        {
+            if state.snapshot.playing {
+                state = shared.wake.wait_timeout(state, POLL).unwrap().0;
+                break;
+            }
+            if !retired.is_empty() {
+                // Reclaim stopped sources without retrying unchanged failed intent.
+                drop(shared.wake.wait_timeout(state, POLL).unwrap());
+                continue 'reclaim;
+            }
+            state = shared.wake.wait(state).unwrap();
+        }
+        if state.shutdown {
+            return None;
+        }
+        let previous_position = if state.snapshot.source_revision == state.desired.source_revision {
+            state.snapshot.seconds
+        } else {
+            0.0
+        };
+        return Some((
+            state.desired.clone(),
+            state.device_error.take(),
+            previous_position,
+        ));
     }
 }

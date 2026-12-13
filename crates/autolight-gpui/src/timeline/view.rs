@@ -78,8 +78,8 @@ pub(crate) fn content(
                         ((time - viewport.start_seconds) * viewport.pixels_per_second) as f32 + 7.0,
                     ))
                     .top(px(if grid.is_some() { 5.0 } else { 11.0 }))
-                    .text_size(px(10.0))
-                    .text_color(rgb(0xababaf))
+                    .text_size(px(11.0))
+                    .text_color(rgb(0xc5c5c5))
                     .child(time_label(time, step < 1.0)),
             )
         });
@@ -94,7 +94,7 @@ pub(crate) fn content(
         .min_w_0()
         .h_full()
         .overflow_hidden()
-        .bg(rgb(0x171719))
+        .bg(rgb(0x151515))
         .when(interactive, |el| {
             el.on_scroll_wheel(cx.listener(Workspace::scroll))
         })
@@ -270,14 +270,14 @@ pub(crate) fn content(
                                     point(x, bounds.origin.y),
                                     size(px(1.0), bounds.size.height),
                                 ),
-                                rgb(0xa5cdff),
+                                rgb(0xfafafa),
                             ));
                             window.paint_quad(fill(
                                 Bounds::new(
                                     point(x - px(3.0), bounds.origin.y),
-                                    size(px(7.0), px(7.0)),
+                                    size(px(7.0), px(5.0)),
                                 ),
-                                rgb(0xa5cdff),
+                                rgb(0xfafafa),
                             ));
                         }
                     }
@@ -300,18 +300,14 @@ pub(crate) fn content(
                             .border_color(rgba(0xffffff14))
                             .children(labels)
                             .when_some(grid, |ruler, grid| {
+                                let beat_width = 60.0 / grid.bpm * viewport.pixels_per_second;
+                                let stride =
+                                    (50.0 / beat_width).max(1.0).log2().ceil().exp2() as i64;
                                 ruler.children(
                                     ticks
                                         .iter()
                                         .filter(|tick| {
-                                            let stride = (50.0
-                                                / (60.0 / grid.bpm * viewport.pixels_per_second))
-                                                .max(1.0)
-                                                .log2()
-                                                .ceil()
-                                                .exp2()
-                                                as i64;
-                                            tick.index.rem_euclid(stride.max(1)) == 0
+                                            tick.index.rem_euclid(stride) == 0
                                                 && !anchor.is_some_and(|anchor| {
                                                     (tick.seconds - anchor).abs() < 1e-9
                                                 })
@@ -324,8 +320,8 @@ pub(crate) fn content(
                                                     as f32
                                                     + 4.0))
                                                 .top(px(22.0))
-                                                .text_size(px(9.0))
-                                                .text_color(rgb(0x83838c))
+                                                .text_size(px(11.0))
+                                                .text_color(rgb(0xababab))
                                                 .child(format!("{}", tick.index + 1))
                                         }),
                                 )
@@ -340,7 +336,7 @@ pub(crate) fn content(
                                             .absolute()
                                             .left(px(x as f32 + 4.0))
                                             .top(px(22.0))
-                                            .text_size(px(9.0))
+                                            .text_size(px(11.0))
                                             .text_color(rgb(0xd9c9b8))
                                             .child("Anchor")
                                             .test_support(),
@@ -385,21 +381,6 @@ pub(crate) fn content(
                     })
                 }))
             })
-        })
-        .when(view.sources.original_source().is_none(), |el| {
-            el.child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(8.0))
-                    .when(!view.import.loading, |el| {
-                        el.child(div().text_size(px(20.0)).child("Import audio"))
-                    }),
-            )
         })
         .when(
             interactive && scroll_max > 0.0 && view.layer_viewport_height() > RULER_HEIGHT,

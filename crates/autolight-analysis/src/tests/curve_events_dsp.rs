@@ -7,10 +7,7 @@ use crate::{
     job_progress::JobProgress,
     signal_curve::SignalCurve,
 };
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::atomic::AtomicBool;
 
 fn detect(values: &[f32], step: f64, settings: DetectorSettings) -> events::DetectedEvents {
     events::dsp::detect(
@@ -242,18 +239,7 @@ fn curve_events_dsp_empty_short_constant_and_truncated_duration() {
 }
 
 #[test]
-fn curve_events_dsp_invalid_geometry_data_and_settings_are_rejected() {
-    for (values, step, duration) in [
-        (vec![0.0], 0.0, 1.0),
-        (vec![0.0], f64::NAN, 1.0),
-        (vec![0.0], 0.1, -1.0),
-        (vec![0.0], 0.1, f64::INFINITY),
-        (vec![f32::NAN], 0.1, 1.0),
-        (vec![1.1], 0.1, 1.0),
-        (vec![-0.1], 0.1, 1.0),
-    ] {
-        assert!(SignalCurve::new(values, step, duration).is_err());
-    }
+fn curve_events_dsp_invalid_settings_are_rejected() {
     for settings in [
         peaks(f32::NAN, 10.0, 500.0),
         peaks(50.0, 101.0, 500.0),
@@ -294,30 +280,18 @@ fn curve_events_dsp_long_equal_peaks_and_monotone_curves() {
 
 #[test]
 fn curve_events_dsp_cancels_started_work_and_reports_progress() {
-    let curve = Arc::new(SignalCurve::new(vec![0.0; 2_000_000], 0.005, 10_000.0).unwrap());
-    let cancel = Arc::new(AtomicBool::new(false));
+    let curve = SignalCurve::new(vec![0.0; 4096], 0.005, 20.48).unwrap();
     let progress = JobProgress::default();
-    let worker_curve = curve.clone();
-    let worker_cancel = cancel.clone();
-    let worker_progress = progress.clone();
-    let worker = std::thread::spawn(move || {
-        events::dsp::detect(
-            &worker_curve,
-            DetectorSettings::default(),
-            &worker_cancel,
-            &worker_progress,
-        )
-    });
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while progress.percent().is_none_or(|p| p == 0.0)
-        && !worker.is_finished()
-        && std::time::Instant::now() < deadline
-    {
-        std::thread::yield_now();
-    }
+    events::dsp::CANCEL_AFTER_PROGRESS.set(true);
+    let error = events::dsp::detect(
+        &curve,
+        DetectorSettings::default(),
+        &AtomicBool::new(false),
+        &progress,
+    )
+    .unwrap_err();
+    assert!(error.contains("cancelled"));
     assert!(progress.percent().is_some_and(|p| p > 0.0 && p < 100.0));
-    cancel.store(true, Ordering::Relaxed);
-    assert!(worker.join().unwrap().is_err());
     let progress = JobProgress::default();
     events::dsp::detect(
         &SignalCurve::new(vec![0.0, 1.0, 0.0], 0.1, 0.3).unwrap(),

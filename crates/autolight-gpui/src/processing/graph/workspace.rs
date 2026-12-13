@@ -6,19 +6,13 @@ use super::{
 use crate::{app::workspace::Workspace, layers::LayerId, processing::inputs::audio::AudioInput};
 use gpui_kit::Context;
 impl Workspace {
-    pub(crate) fn direct_dependents(&self, parent: LayerId) -> impl Iterator<Item = LayerId> + '_ {
-        self.input_queries().direct_dependents(parent)
-    }
     pub(crate) fn invalidate_region_dependents(
         &mut self,
         changed: &[LayerId],
         cx: &mut Context<Self>,
     ) {
-        let roots = self.region_dependent_roots(changed);
+        let roots = self.input_queries().region_dependent_roots(changed);
         self.invalidate_inputs(&[], &roots, true, AuditionInvalidation::Fallback, cx);
-    }
-    pub(crate) fn region_dependent_roots(&self, changed: &[LayerId]) -> Vec<LayerId> {
-        self.input_queries().region_dependent_roots(changed)
     }
     /// Apply primary audio policy and transitive signal effects in one ordered pass.
     pub(crate) fn invalidate_inputs(
@@ -112,7 +106,7 @@ impl Workspace {
     }
     /// Only stale dependent recipes need work; explicit Analyze actions still force a run.
     pub(crate) fn reconcile_dependents(&mut self, parent: LayerId, cx: &mut Context<Self>) {
-        let ids: Vec<_> = self.direct_dependents(parent).collect();
+        let ids: Vec<_> = self.input_queries().direct_dependents(parent).collect();
         for id in ids {
             // Each earlier submission may invalidate later inputs. Borrow the
             // current eligibility here, rather than freezing all decisions up front.

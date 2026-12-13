@@ -31,8 +31,8 @@ fn duplicated_annotation_inspector_does_not_apply_another_rows_uncommitted_draft
     cx.run_until_parked();
     view.read_with(cx, |v, cx| {
         assert_eq!(v.inspector.name.read(cx).value().as_ref(), "Cue 1");
-        assert_eq!(v.inspector.start.read(cx).value().as_ref(), "20");
-        assert_eq!(v.inspector.end.read(cx).value().as_ref(), "22");
+        assert_eq!(v.inspector.start.read(cx).value().as_ref(), "00:20.000");
+        assert_eq!(v.inspector.end.read(cx).value().as_ref(), "00:22.000");
     });
     cx.update(|window, cx| window.click("apply-cue", cx));
     view.read_with(cx, |v, _| {

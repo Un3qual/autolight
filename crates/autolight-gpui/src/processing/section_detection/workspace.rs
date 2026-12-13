@@ -55,7 +55,7 @@ impl Workspace {
         let input = snapshot.provenance();
         let source = snapshot.audio.source.clone();
 
-        let settings = match self.section_settings(id) {
+        let settings = match self.layers.section_settings(id) {
             Ok(c) => c,
             Err(error) => {
                 if let Some(e) = self.numeric_controls_mut(id) {
@@ -116,8 +116,10 @@ impl Workspace {
                         .map(|o| o.starts.len())
                         .map_err(Clone::clone)
                 });
-                let outcome =
-                    v.complete_analysis(completion, result, |v, id| v.sections_result_mut(&id));
+                let outcome = v.complete_analysis(
+                    completion,
+                    result.map(crate::processing::jobs::Output::Sections),
+                );
                 if outcome == crate::processing::jobs::Outcome::Discarded {
                     return outcome;
                 }

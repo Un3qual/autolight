@@ -33,7 +33,7 @@ fn rgb_tones_and_band_layout_convey_frequency() {
 #[test]
 fn themes_cover_the_same_envelope_without_gaps_for_mixtures_and_silence() {
     for theme in THEMES {
-        for energy in [[0.0; 3], [0.1, 0.4, 0.9], [f32::MAX; 3]] {
+        for energy in [[0.0; 3], [0.1, 0.4, 0.9], [1.0, 0.0, 1.0], [f32::MAX; 3]] {
             let mut spans = vec![];
             theme.spans(&features(energy), &mut spans);
             assert_eq!(spans.first().unwrap().from, 0.0);
@@ -44,7 +44,7 @@ fn themes_cover_the_same_envelope_without_gaps_for_mixtures_and_silence() {
             assert!(
                 spans
                     .iter()
-                    .all(|s| s.from.is_finite() && s.to.is_finite() && s.to > s.from)
+                    .all(|s| 0.0 <= s.from && s.from < s.to && s.to <= 1.0)
             );
         }
     }
@@ -83,10 +83,10 @@ fn non_frequency_theme_uses_the_same_contract_and_arbitrary_legend() {
     assert_eq!(spans.len(), 1);
     assert_eq!(spans[0].color, 0xff0000);
     assert_eq!(theme.legend.len(), 1);
-    assert_eq!(span_bounds(spans[0], 10.0, 40.0), Some((10.0, 40.0)));
+    assert_eq!((spans[0].from, spans[0].to), (0.0, 1.0));
 }
 #[test]
-fn blue_intensity_and_invalid_spans_are_well_defined() {
+fn blue_intensity_changes_with_rms() {
     let mut spans = vec![];
     let mut f = features([0.0; 3]);
     f.rms = 0.0;
@@ -95,16 +95,4 @@ fn blue_intensity_and_invalid_spans_are_well_defined() {
     f.rms = 1.0;
     THEMES[0].spans(&f, &mut spans);
     assert_ne!(quiet, spans[0].color);
-    assert_eq!(
-        span_bounds(
-            Span {
-                from: f32::NAN,
-                to: 1.0,
-                color: 0
-            },
-            0.0,
-            40.0
-        ),
-        None
-    );
 }

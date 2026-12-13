@@ -1,6 +1,6 @@
 use crate::processing::inputs::Queries;
 use crate::{
-    layers::{InputBinding, LayerId, LayerKind},
+    layers::{InputBinding, LayerId, LayerKind, Record},
     processing::inputs::audio::{AudioInput, InputSnapshot, SourceSnapshot},
 };
 
@@ -65,21 +65,25 @@ impl<'a> Queries<'a> {
         &self,
         id: LayerId,
     ) -> Result<(InputBinding, &'a Arc<SourceSnapshot>), String> {
-        let binding = self.layers.binding(id).ok_or("Layer no longer exists")?;
-        Ok((
-            binding,
-            if id.kind() == LayerKind::Audio {
-                self.resolve_source_ref(AudioInput::Original)?
-            } else if id.is_event_processor() || id.kind() == LayerKind::Density {
-                let parent = binding
-                    .parent
-                    .filter(|p| id.kind().accepts_parent(Some(p.kind())))
-                    .ok_or("Choose a compatible signal parent")?;
-                self.analysis_source_ref(parent)?.1
-            } else {
-                self.audio_from_parent_ref(binding.parent)?
-            },
-        ))
+        let record = self.layers.record(id).ok_or("Layer no longer exists")?;
+        Ok((record.binding(), self.analysis_source_for(record)?))
+    }
+    pub(in crate::processing) fn analysis_source_for(
+        &self,
+        record: &Record,
+    ) -> Result<&'a Arc<SourceSnapshot>, String> {
+        let kind = record.id.kind();
+        if kind == LayerKind::Audio {
+            self.resolve_source_ref(AudioInput::Original)
+        } else if kind.is_event_processor() || kind == LayerKind::Density {
+            let parent = record
+                .parent
+                .filter(|p| kind.accepts_parent(Some(p.kind())))
+                .ok_or("Choose a compatible signal parent")?;
+            Ok(self.analysis_source_ref(parent)?.1)
+        } else {
+            self.audio_from_parent_ref(record.parent)
+        }
     }
     pub fn audio_from_parent_ref(
         &self,
@@ -105,32 +109,19 @@ impl<'a> Queries<'a> {
         self.layers.applied_input(layer)
     }
     pub fn input_stale(&self, layer: LayerId) -> bool {
+        // An empty descriptor has no retained output to mark stale. Event
+        // layers, by contrast, need an update until they have current events.
         if layer.kind().is_descriptor() {
-            return self
-                .layers
-                .descriptors_result(&layer)
-                .and_then(|s| s.output.as_ref())
-                .is_some_and(|o| !self.descriptor_current(layer, o));
+            return self.display_ready(layer) && !self.computation_current(layer);
         }
         if layer.is_event_processor() {
-            return self
-                .layers
-                .events_result(&layer)
-                .and_then(|s| s.output.as_ref())
-                .is_none_or(|o| !self.event_output_is_current(layer, o));
+            return !self.computation_current(layer);
         }
         self.applied_input(layer).is_some_and(|p| {
             !self
                 .analysis_source_ref(layer)
                 .is_ok_and(|(binding, audio)| p.binding == Some(binding) && p.key == audio.key)
         })
-    }
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn cached_input_matches(&self, layer: LayerId, snapshot: &InputSnapshot) -> bool {
-        self.input_is_current(layer, snapshot)
-            && self
-                .applied_input(layer)
-                .is_some_and(|p| p.binding == Some(snapshot.binding) && p.key == snapshot.audio.key)
     }
 }
 
@@ -140,10 +131,12 @@ impl Queries<'_> {
         id: LayerId,
         output: &crate::document::results::curves::CurveAnalysis,
     ) -> bool {
-        self.layers
-            .descriptors_result(&id)
-            .and_then(|s| s.output.as_ref())
-            .is_some_and(|o| std::ptr::eq(o.as_ref(), output))
+        id.kind().is_descriptor()
+            && self
+                .layers
+                .curve_result(&id)
+                .and_then(|s| s.output.as_ref())
+                .is_some_and(|o| std::ptr::eq(o.as_ref(), output))
             && self.computation_current(id)
     }
 }

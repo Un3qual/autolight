@@ -22,9 +22,7 @@ impl Default for BeatFilterSettings {
 }
 impl BeatFilterSettings {
     pub fn validate(self) -> Result<Self, String> {
-        if self.minimum_strength_percent.is_finite()
-            && DetectorSettings::PERCENT.contains(&self.minimum_strength_percent)
-        {
+        if DetectorSettings::PERCENT.contains(&self.minimum_strength_percent) {
             Ok(self)
         } else {
             Err("Minimum strength must be between 0 and 100%.".into())
@@ -253,38 +251,34 @@ impl DetectorSettings {
         }
     }
     pub fn validate(self) -> Result<Self, String> {
-        let bounded = |v: f32, range: RangeInclusive<f32>| v.is_finite() && range.contains(&v);
         let valid = match self {
             Self::BeatFilter(v) => v.validate().is_ok(),
             Self::RegionFilter(_) => true,
             Self::Regions(v) => {
-                bounded(v.entry, Self::PERCENT)
-                    && bounded(v.exit, Self::PERCENT)
+                Self::PERCENT.contains(&v.entry)
                     && v.mode.exit_range(v.entry).contains(&v.exit)
-                    && bounded(
-                        v.minimum_duration_seconds,
-                        RegionSettings::MINIMUM_DURATION_SECONDS,
-                    )
-                    && bounded(v.join_gap_seconds, RegionSettings::JOIN_GAP_SECONDS)
+                    && RegionSettings::MINIMUM_DURATION_SECONDS
+                        .contains(&v.minimum_duration_seconds)
+                    && RegionSettings::JOIN_GAP_SECONDS.contains(&v.join_gap_seconds)
             }
             Self::AdaptivePeaks(v) => {
-                bounded(v.sensitivity, Self::PERCENT)
-                    && bounded(v.spacing_ms, AdaptivePeakSettings::SPACING_MS)
+                Self::PERCENT.contains(&v.sensitivity)
+                    && AdaptivePeakSettings::SPACING_MS.contains(&v.spacing_ms)
             }
             Self::Changes(v) => {
-                bounded(v.sensitivity, Self::PERCENT)
-                    && bounded(v.window_seconds, ChangeSettings::WINDOW_SECONDS)
-                    && bounded(v.spacing_seconds, ChangeSettings::SPACING_SECONDS)
+                Self::PERCENT.contains(&v.sensitivity)
+                    && ChangeSettings::WINDOW_SECONDS.contains(&v.window_seconds)
+                    && ChangeSettings::SPACING_SECONDS.contains(&v.spacing_seconds)
             }
             Self::Peaks(v) => {
-                bounded(v.minimum_height, Self::PERCENT)
-                    && bounded(v.prominence, Self::PERCENT)
-                    && bounded(v.spacing_ms, Self::POINT_SPACING_MS)
+                Self::PERCENT.contains(&v.minimum_height)
+                    && Self::PERCENT.contains(&v.prominence)
+                    && Self::POINT_SPACING_MS.contains(&v.spacing_ms)
             }
             Self::Crossings(v) => {
-                bounded(v.threshold, Self::PERCENT)
-                    && bounded(v.rearm, 0.0..=CrossingSettings::maximum_rearm(v.threshold))
-                    && bounded(v.spacing_ms, Self::POINT_SPACING_MS)
+                Self::PERCENT.contains(&v.threshold)
+                    && (0.0..=CrossingSettings::maximum_rearm(v.threshold)).contains(&v.rearm)
+                    && Self::POINT_SPACING_MS.contains(&v.spacing_ms)
             }
         };
         if valid {

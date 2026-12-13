@@ -21,9 +21,10 @@ pub struct WaveformTheme {
     pub name: &'static str,
     pub description: &'static str,
     pub legend: &'static [LegendEntry],
-    pub map: fn(&WaveformFeatures, &mut Vec<Span>),
+    map: fn(&WaveformFeatures, &mut Vec<Span>),
 }
 impl WaveformTheme {
+    /// Emit ordered, nonempty bands in normalized vertical coordinates.
     pub fn spans(&self, features: &WaveformFeatures, out: &mut Vec<Span>) {
         out.clear();
         (self.map)(features, out);
@@ -91,15 +92,6 @@ pub fn by_id(id: &str) -> Option<&'static WaveformTheme> {
     THEMES.iter().find(|theme| theme.id == id)
 }
 
-/// The renderer consumes this same geometry for every mapping, including future themes.
-pub fn span_bounds(span: Span, top: f32, height: f32) -> Option<(f32, f32)> {
-    if !span.from.is_finite() || !span.to.is_finite() {
-        return None;
-    }
-    let from = span.from.clamp(0.0, 1.0);
-    let to = span.to.clamp(0.0, 1.0);
-    (to > from).then_some((top + height * from, height * (to - from)))
-}
 fn blue(f: &WaveformFeatures, out: &mut Vec<Span>) {
     let peak = f.amplitude.max.abs().max(f.amplitude.min.abs());
     let band_peak = f.band_peaks.into_iter().fold(0.0_f32, f32::max);

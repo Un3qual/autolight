@@ -1,28 +1,28 @@
 //! Logical dependency traversal; primary and secondary inputs share one graph.
 use crate::{
-    layers::{Layer, LayerId, LayerKind},
+    document::settings::Settings,
+    layers::{LayerId, LayerKind, Record},
     processing::inputs::Queries,
 };
 use std::collections::{HashMap, HashSet};
 
+impl Record {
+    pub(super) fn secondary_input(&self) -> Option<LayerId> {
+        match &self.settings {
+            Settings::Detector(c) if self.id.kind() == LayerKind::RegionFilter => c.region_source,
+            _ => None,
+        }
+    }
+    pub(super) fn layer_inputs(&self) -> impl Iterator<Item = LayerId> + use<> {
+        self.parent.into_iter().chain(self.secondary_input())
+    }
+}
 impl<'a> Queries<'a> {
-    pub(super) fn secondary_input(&self, id: LayerId) -> Option<LayerId> {
-        (id.kind() == LayerKind::RegionFilter)
-            .then(|| self.layers.detector(id).and_then(|e| e.region_source))
-            .flatten()
-    }
-    pub(crate) fn layer_inputs(&self, layer: &Layer) -> impl Iterator<Item = LayerId> + use<> {
-        layer
-            .parent
-            .into_iter()
-            .chain(self.secondary_input(layer.id))
-    }
     pub fn direct_dependents(&self, parent: LayerId) -> impl Iterator<Item = LayerId> + use<'a> {
-        let queries = *self;
         self.layers
             .records()
             .iter()
-            .filter(move |layer| queries.layer_inputs(layer).any(|input| input == parent))
+            .filter(move |layer| layer.layer_inputs().any(|input| input == parent))
             .map(|l| l.id)
     }
     pub(super) fn dependent_layers(&self, roots: &[LayerId]) -> HashSet<LayerId> {
@@ -31,7 +31,7 @@ impl<'a> Queries<'a> {
         }
         let mut consumers: HashMap<_, Vec<_>> = HashMap::new();
         for layer in self.layers.records() {
-            for input in self.layer_inputs(layer) {
+            for input in layer.layer_inputs() {
                 consumers.entry(input).or_default().push(layer.id);
             }
         }
@@ -54,9 +54,9 @@ impl<'a> Queries<'a> {
                 return true;
             }
             if visited.insert(id)
-                && let Some(layer) = self.layers.records().iter().find(|l| l.id == id)
+                && let Some(layer) = self.layers.record(id)
             {
-                pending.extend(self.layer_inputs(layer));
+                pending.extend(layer.layer_inputs());
             }
         }
         false
@@ -65,11 +65,12 @@ impl<'a> Queries<'a> {
         self.layers
             .records()
             .iter()
-            .map(|l| l.id)
-            .filter(|&id| {
-                self.secondary_input(id)
+            .filter(|record| {
+                record
+                    .secondary_input()
                     .is_some_and(|source| changed.contains(&source))
             })
+            .map(|r| r.id)
             .collect()
     }
 }

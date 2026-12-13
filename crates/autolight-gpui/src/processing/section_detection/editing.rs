@@ -14,6 +14,11 @@ use gpui_kit::{
 };
 use std::sync::Arc;
 
+enum SectionEdit {
+    Move,
+    Merge,
+}
+
 pub(crate) struct Editor {
     pub controls: Controls,
     pub boundary: Entity<InputState>,
@@ -148,102 +153,85 @@ impl Workspace {
         self.sync_section_boundary(window, cx);
     }
     pub fn move_section_boundary(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(selection) = self.event_selection().filter(|s| s.count() == 1).cloned() else {
-            return;
-        };
-        let Some(state) = self.layers.sections_result_mut(&selection.layer) else {
-            return;
-        };
-        let Some((_, NumericEditor::Sections(editor))) = self
-            .editors
-            .numeric
-            .as_mut()
-            .filter(|(id, _)| *id == selection.layer)
-        else {
-            return;
-        };
-        if selection.layer.kind() != crate::layers::LayerKind::Sections
-            || self
-                .jobs
-                .get(&selection.layer)
-                .is_some_and(|j| j.token().is_some())
-            || self.import.loading
-            || self.event_drag.is_some()
-        {
-            return;
-        }
-        let index = selection.indices().next().unwrap();
-        let rate = self.sources.original_source().map_or(0, |s| s.sample_rate);
-        let value = editor.boundary.read(cx).value().trim().parse::<f64>();
-        let Some(before) = state.output.clone() else {
-            return;
-        };
-        let result = value
-            .map_err(|_| "Enter the boundary time in seconds.")
-            .and_then(|time| {
-                Arc::make_mut(state.output.as_mut().unwrap()).move_boundary(index, time, rate)
-            });
-        editor.controls.error = result.err().map(str::to_string);
-        if result.is_ok() {
-            let changed = state.output.as_ref().unwrap().starts != before.starts;
-            state.run += 1;
-            let run = state.run;
-            if changed {
-                self.record_result_edit(selection.layer);
-            }
-            self.layers.event = Some(crate::annotations::events::EventSelection::single(
-                selection.layer,
-                run,
-                index,
-            ));
-            self.sync_section_boundary(window, cx);
-            self.focus.focus(window, cx);
-        }
-        self.history_changed(cx);
+        self.edit_section(SectionEdit::Move, window, cx);
     }
     pub fn merge_section_previous(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(selection) = self.event_selection().filter(|s| s.count() == 1).cloned() else {
+        self.edit_section(SectionEdit::Merge, window, cx);
+    }
+    fn edit_section(&mut self, edit: SectionEdit, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(selection) = self.event_selection().filter(|s| s.count() == 1) else {
             return;
         };
-        let Some(state) = self.layers.sections_result_mut(&selection.layer) else {
+        let layer = selection.layer;
+        let Some(index) = selection.indices().next() else {
             return;
         };
-        let Some((_, NumericEditor::Sections(editor))) = self
-            .editors
-            .numeric
-            .as_mut()
-            .filter(|(id, _)| *id == selection.layer)
-        else {
-            return;
-        };
-        if selection.layer.kind() != crate::layers::LayerKind::Sections
-            || self
-                .jobs
-                .get(&selection.layer)
-                .is_some_and(|j| j.token().is_some())
-            || self.import.loading
+        if self.import.loading
             || self.event_drag.is_some()
+            || self.job(layer).is_some_and(|j| j.token().is_some())
         {
             return;
         }
-        let index = selection.indices().next().unwrap();
-        let Some(output) = state.output.as_mut() else {
+        let Some(output) = self
+            .layers
+            .sections_result(&layer)
+            .and_then(|s| s.output.as_ref())
+        else {
             return;
         };
-        let result = Arc::make_mut(output).merge_previous(index);
-        editor.controls.error = result.err().map(str::to_string);
-        if result.is_ok() {
+        let Some((_, NumericEditor::Sections(editor))) =
+            self.editors.numeric.as_mut().filter(|(id, _)| *id == layer)
+        else {
+            return;
+        };
+        let proposed = match edit {
+            SectionEdit::Move => {
+                let rate = self.sources.original_source().map_or(0, |s| s.sample_rate);
+                editor
+                    .boundary
+                    .read(cx)
+                    .value()
+                    .trim()
+                    .parse::<f64>()
+                    .map_err(|_| "Enter the boundary time in seconds.")
+                    .and_then(|time| output.boundary_value(index, time, rate))
+                    .map(Some)
+            }
+            SectionEdit::Merge => Ok(None),
+        };
+        let before = output.starts.get(index).copied();
+        let result = proposed.and_then(|value| {
+            if value.is_some() && before == value {
+                return Ok(None);
+            }
+            let state = self
+                .layers
+                .sections_result_mut(&layer)
+                .ok_or("Section unavailable")?;
+            let output = Arc::make_mut(state.output.as_mut().ok_or("Section unavailable")?);
+            let selected = if let Some(value) = value {
+                output.starts[index] = value;
+                index
+            } else {
+                output.merge_previous(index)?;
+                index - 1
+            };
             state.run += 1;
-            let run = state.run;
-            self.record_result_edit(selection.layer);
-            self.layers.event = Some(crate::annotations::events::EventSelection::single(
-                selection.layer,
-                run,
-                index - 1,
-            ));
-            self.sync_section_boundary(window, cx);
-            self.focus.focus(window, cx);
+            Ok(Some(EventSelection::single(layer, state.run, selected)))
+        });
+        match result {
+            Ok(selection) => {
+                editor.controls.error = None;
+                if let Some(selection) = selection {
+                    self.record_result_edit(layer);
+                    self.layers.event = Some(selection);
+                    self.history_changed(cx);
+                }
+                self.sync_section_boundary(window, cx);
+                self.focus.focus(window, cx);
+            }
+            Err(error) => editor.controls.error = Some(error.into()),
         }
-        self.history_changed(cx);
+        cx.notify();
     }
 }

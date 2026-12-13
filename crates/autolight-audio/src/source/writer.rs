@@ -15,6 +15,9 @@ impl PcmWriter {
         Self::create(rate, channels, Some(WaveformBuilder::new(rate, channels)?))
     }
     pub fn raw(rate: u32, channels: u16) -> Result<Self, String> {
+        // Raw output skips the waveform builder that validates the format.
+        crate::validate_sample_rate(rate)?;
+        crate::validate_channels(usize::from(channels))?;
         Self::create(rate, channels, None)
     }
     fn create(rate: u32, channels: u16, waveform: Option<WaveformBuilder>) -> Result<Self, String> {
@@ -44,8 +47,6 @@ impl PcmWriter {
         waveform: Option<WaveformBuilder>,
         cache: tempfile::NamedTempFile,
     ) -> Result<Self, String> {
-        crate::validate_sample_rate(rate)?;
-        crate::validate_channels(usize::from(channels))?;
         let writer = hound::WavWriter::new(
             BufWriter::new(cache.reopen().map_err(|e| e.to_string())?),
             hound::WavSpec {

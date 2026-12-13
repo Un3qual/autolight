@@ -3,7 +3,10 @@ use super::{
     Cache, Curves, GraphDomain, band_y, interaction::creation_kind, spectrum::spectrum_path, y_at,
 };
 use crate::{
-    app::workspace::{DeleteCue, Workspace},
+    app::{
+        presentation::secondary_text,
+        workspace::{DeleteCue, Workspace},
+    },
     layers::LayerId,
 };
 use gpui_kit::{
@@ -175,29 +178,13 @@ pub fn view(view: &Workspace, id: LayerId, cx: &mut Context<Workspace>) -> impl 
                 .items_center()
                 .justify_between()
                 .flex_shrink_0()
-                .text_size(px(10.0))
-                .text_color(rgb(0x929899))
-                .child({
-                    format!(
-                        "Input: {}  ·  Output: {}{}",
-                        view.layers
-                            .records()
-                            .iter()
-                            .find(|row| row.id == id)
-                            .and_then(|row| row.parent)
-                            .map(|id| view.layers.name(id))
-                            .unwrap_or_else(|| "Original".into()),
-                        view.layers.name(id),
-                        if view.eq_band_audition.is_some_and(|(layer, _)| layer == id) {
-                            " · Audition"
-                        } else {
-                            ""
-                        }
-                    )
-                })
+                .text_size(px(12.0))
+                .text_color(rgb(0xc4c4c4))
+                .child(div().flex_1())
                 .when_some(hover_text, |el, text| {
                     el.child(
                         div()
+                            .mr(px(12.0))
                             .font_family(".AppleSystemUIFontMonospaced")
                             .child(text),
                     )
@@ -211,8 +198,9 @@ pub fn view(view: &Workspace, id: LayerId, cx: &mut Context<Workspace>) -> impl 
                     |el, x| {
                         el.child(
                             div()
-                                .text_size(px(10.0))
-                                .child(format!("Drag curve: {}", creation_kind(x).label())),
+                                .text_size(px(11.0))
+                                .mr(px(12.0))
+                                .child(format!("Drag to add {}", creation_kind(x).label())),
                         )
                     },
                 )
@@ -225,13 +213,12 @@ pub fn view(view: &Workspace, id: LayerId, cx: &mut Context<Workspace>) -> impl 
                 .min_h_0()
                 .gap(px(5.0))
                 .child(
-                    div()
+                    secondary_text()
                         .w(px(38.0))
                         .flex()
                         .flex_col()
                         .justify_between()
-                        .text_size(px(9.0))
-                        .text_color(rgb(0x999da0))
+                        .text_size(px(11.0))
                         .child("+24 dB")
                         .child("0")
                         .child("−24"),
@@ -439,13 +426,12 @@ pub fn view(view: &Workspace, id: LayerId, cx: &mut Context<Workspace>) -> impl 
                         }),
                 )
                 .child(
-                    div()
-                        .w(px(42.0))
+                    secondary_text()
+                        .w(px(54.0))
                         .flex()
                         .flex_col()
                         .justify_between()
-                        .text_size(px(9.0))
-                        .text_color(rgb(0x929d97))
+                        .text_size(px(11.0))
                         .child("+12 dBFS")
                         .child(format!("{:.0}", 12.0 - f32::from(display.range_db) / 2.0))
                         .child(format!("{}", 12_i32 - i32::from(display.range_db))),
@@ -458,13 +444,12 @@ pub fn view(view: &Workspace, id: LayerId, cx: &mut Context<Workspace>) -> impl 
                 .flex_shrink_0()
                 .child(div().w(px(38.0)).flex_shrink_0())
                 .child(
-                    div()
+                    secondary_text()
                         .relative()
                         .flex_1()
                         .min_w_0()
-                        .h(px(12.0))
-                        .text_size(px(9.0))
-                        .text_color(rgb(0x909397))
+                        .h(px(14.0))
+                        .text_size(px(11.0))
                         .children(
                             [
                                 (20.0, "20"),
@@ -496,7 +481,7 @@ pub fn view(view: &Workspace, id: LayerId, cx: &mut Context<Workspace>) -> impl 
                                 }),
                         ),
                 )
-                .child(div().w(px(42.0)).flex_shrink_0()),
+                .child(div().w(px(54.0)).flex_shrink_0()),
         )
         .into_any_element()
 }

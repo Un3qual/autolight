@@ -21,7 +21,6 @@ fn prepare(view: &Entity<Workspace>, cx: &mut VisualTestContext) {
                 )
                 .unwrap(),
             ),
-            f64::INFINITY,
         );
         let mut values = vec![0.0; 2000];
         values[25] = 1.0;

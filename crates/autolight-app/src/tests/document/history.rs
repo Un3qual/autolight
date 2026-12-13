@@ -30,7 +30,7 @@ fn step(history: &mut History, layers: &mut Layers, redo: bool) {
 #[test]
 fn history_groups_edits_until_the_gesture_finishes() {
     let mut h = History::default();
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     h.record(&layers, options(), source(1), 1, false);
     for label in ["a", "ab", "abc"] {
         layers.set_label(LayerId::Energy, label.into());
@@ -51,7 +51,7 @@ fn history_groups_edits_until_the_gesture_finishes() {
 #[test]
 fn history_noop_navigation_preserves_redo_but_authored_options_clear_it() {
     let mut h = History::default();
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     h.record(&layers, options(), source(1), 1, false);
     layers.set_label(LayerId::Energy, "change".into());
     h.record(&layers, options(), source(1), 1, false);
@@ -80,7 +80,7 @@ fn history_noop_navigation_preserves_redo_but_authored_options_clear_it() {
 #[test]
 fn history_refreshes_completed_handles_without_adding_a_step() {
     let mut h = History::default();
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     h.record(&layers, options(), source(1), 1, false);
     layers.curve_result_mut(&LayerId::Energy).unwrap().run = 17;
     let completed = layers.record(LayerId::Energy).unwrap().computation.clone();
@@ -113,7 +113,7 @@ fn history_refreshes_completed_handles_without_adding_a_step() {
 #[test]
 fn history_source_change_resets_stacks_even_during_an_edit() {
     let mut h = History::default();
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     h.record(&layers, options(), source(1), 1, false);
     layers.set_label(LayerId::Energy, "review".into());
     h.record(&layers, options(), source(1), 1, false);
@@ -129,7 +129,7 @@ fn history_source_change_resets_stacks_even_during_an_edit() {
 #[test]
 fn history_discards_only_the_oldest_steps_at_the_limit() {
     let mut h = History::default();
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     h.record(&layers, options(), source(1), 1, false);
     for n in 1..=105 {
         layers.set_label(LayerId::Energy, n.to_string());
@@ -146,7 +146,7 @@ fn history_discards_only_the_oldest_steps_at_the_limit() {
 #[test]
 fn history_reveal_updates_the_checkpoint_without_a_document_step() {
     let mut h = History::default();
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     layers.set_visible(LayerId::Energy, false);
     h.record(&layers, options(), source(1), 1, false);
     layers.reveal(LayerId::Energy);
@@ -158,7 +158,7 @@ fn history_reveal_updates_the_checkpoint_without_a_document_step() {
 #[test]
 fn history_cannot_consume_another_target_while_a_step_is_being_applied() {
     let mut h = History::default();
-    let mut layers = Layers::default();
+    let mut layers = Layers::with_analysis();
     h.record(&layers, options(), source(1), 1, false);
     for label in ["a", "b"] {
         layers.set_label(LayerId::Energy, label.into());

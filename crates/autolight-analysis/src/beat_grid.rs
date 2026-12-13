@@ -24,7 +24,7 @@ impl BeatGrid {
     /// Fixed current bar size; time signatures are not configurable.
     pub const BEATS_PER_BAR: i64 = 4;
     pub fn new(bpm: f64, first_beat: f64, duration: f64) -> Result<Self, &'static str> {
-        if !bpm.is_finite() || !(Self::MIN_BPM..=Self::MAX_BPM).contains(&bpm) {
+        if !(Self::MIN_BPM..=Self::MAX_BPM).contains(&bpm) {
             return Err("Use a BPM between 20 and 400.");
         }
         if !duration.is_finite()

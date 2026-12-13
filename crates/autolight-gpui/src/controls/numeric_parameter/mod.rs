@@ -338,7 +338,7 @@ fn render_control(
     let begin = entry.clone();
     let cancel = entry.clone();
     let cancel_action = entry.clone();
-    let draft = number.clone();
+    let draft = number;
     let scale = parameter.scale;
     let drag_capture = parameter.entry.clone();
     let escape_drag = parameter.entry.clone();
@@ -463,7 +463,13 @@ fn render_control(
                     .aria_label(format!("{label}: {display}{unit}"))
                     .h(px(20.0))
                     .w_full()
-                    .child(Slider::new(&parameter.state).disabled(disabled).w_full()),
+                    .child(
+                        Slider::new(&parameter.state)
+                            .disabled(disabled)
+                            .bg(rgb(0xa6a6a6))
+                            .text_color(rgb(0xf4f4f4))
+                            .w_full(),
+                    ),
             )
         })
 }
